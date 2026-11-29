@@ -33,11 +33,6 @@ interface TagValues {
 
 type TagDecision = 'franchise' | 'restricted' | 'drop' | '';
 
-// Season the tag snapshot (api/kdl-tag-data/week12-data.json) was taken from.
-// Bump this when the snapshot is replaced after Week 12; until then the page
-// notes that tag costs are carried over from the prior season.
-const TAG_DATA_SEASON = 2025;
-
 function getPositionGroup(pos: string) {
   if (pos === 'DT' || pos === 'DE') return 'DL';
   if (pos === 'CB' || pos === 'S') return 'DB';
@@ -100,6 +95,10 @@ export default function KDLContractApp() {
   // The planner looks ahead: during the 2026 season it plans the 2027 roster.
   // Derived from the API's season so it rolls forward with SEASON_YEAR.
   const [planYear,        setPlanYear]        = useState<number | null>(null);
+  // Season the tag snapshot was taken in (from api/kdl-tag-data). Until the
+  // current season's Week 12 snapshot is imported, the page says the costs are
+  // carried over from the prior season.
+  const [tagDataSeason,   setTagDataSeason]   = useState<number | null>(null);
 
   useEffect(() => {
     async function fetchData() {
@@ -115,8 +114,9 @@ export default function KDLContractApp() {
         const leagueJson            = await leagueRes.json();
         if (leagueJson.error) throw new Error(leagueJson.error);
         const data:    KDLPlayer[]  = leagueJson.players ?? [];
-        const tagData: TagPlayer[]  = await tagRes.json();
-        setTagBaselines(calculateTagBaselines(tagData));
+        const tagJson: { season: number; players: TagPlayer[] } = await tagRes.json();
+        setTagBaselines(calculateTagBaselines(tagJson.players ?? []));
+        setTagDataSeason(tagJson.season ?? null);
         setPlayers(data);
         const season = Number(leagueJson.season);
         if (season) setPlanYear(season + 1);
@@ -239,12 +239,12 @@ export default function KDLContractApp() {
         </Link>
       </div>
 
-      {planYear && TAG_DATA_SEASON < planYear - 1 && (
+      {planYear && tagDataSeason && tagDataSeason < planYear - 1 && (
         <div className="max-w-7xl mx-auto px-6 pt-4">
           <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3">
             <Info size={16} className="text-amber-400 mt-0.5 shrink-0" />
             <p className="text-sm text-amber-200/90">
-              Tag costs shown are from {TAG_DATA_SEASON} Week 12 salaries. They will be updated
+              Tag costs shown are from {tagDataSeason} Week 12 salaries. They will be updated
               after Week 12 of the {planYear - 1} season.
             </p>
           </div>

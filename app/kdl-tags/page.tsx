@@ -27,13 +27,17 @@ function getPositionGroup(pos: string) {
 export default function KDLTagsApp() {
   const [groups, setGroups] = useState<PositionalGroup[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Season the salary snapshot was taken in; tags price the following season.
+  const [dataSeason, setDataSeason] = useState<number | null>(null);
 
   useEffect(() => {
     async function fetchData() {
       try {
         const response = await fetch('/api/kdl-tag-data');
         if (!response.ok) throw new Error('Failed to fetch Tag data');
-        const data: TagPlayer[] = await response.json();
+        const json: { season: number; players: TagPlayer[] } = await response.json();
+        const data = json.players ?? [];
+        setDataSeason(json.season ?? null);
         
         const groupMap: Record<string, TagPlayer[]> = {};
         const groupNames = ['QB', 'RB', 'WR', 'TE', 'PK', 'LB', 'DL', 'DB'];
@@ -93,7 +97,9 @@ export default function KDLTagsApp() {
 
       <div className="max-w-7xl mx-auto px-4 pt-6 flex items-center justify-between flex-wrap gap-2">
         <p className="text-xs font-mono uppercase" style={{ color: 'var(--kff-ink-mute)' }}>
-          Based on Week 12 salaries (projected for 2026)
+          {dataSeason
+            ? `Based on ${dataSeason} Week 12 salaries (projected for ${dataSeason + 1})`
+            : 'Based on Week 12 salaries'}
         </p>
         <Link href="/kdl-contract" className="inline-flex items-center gap-2 text-[#a95ef5] text-xs font-mono font-bold">
           Contract Manager <ArrowLeft size={12} className="rotate-180" />

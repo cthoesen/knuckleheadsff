@@ -13,6 +13,7 @@
     "minify": "npm run minify:js && npm run minify:css",
     "favicons": "node scripts/generate-favicons.js",
     "keepers:kkl": "node scripts/kkl-keeper-import.mjs",
+    "tags:kdl": "node scripts/kdl-tag-import.mjs",
     "prewarm": "node scripts/prewarm-photos.mjs",
     "headshots:build": "node scripts/build-headshot-map.mjs",
     "avatars:build": "node scripts/build-team-avatars.mjs"
