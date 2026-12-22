@@ -9,6 +9,7 @@ const TOOLS: HubTool[] = [
   { name: 'Matchup Analyzer', desc: 'Weekly head-to-head matchup predictions', icon: <Swords size={22} />, status: 'soon' },
   { name: 'Trade Analyzer', desc: 'Evaluate trades with keeper pick implications', icon: <ArrowLeftRight size={22} />, href: '/bsb-trade', status: 'live' },
   { name: 'Draft Order Playoffs', desc: 'Live standings for the 8 non-playoff teams racing for next year\u2019s first pick', icon: <Trophy size={22} />, href: '/bsb-draft-order', status: 'live' },
+  { name: 'Draft Order', desc: 'Next year\u2019s full first round: Draft Order Playoffs results plus playoff teams as they\u2019re eliminated', icon: <ListOrdered size={22} />, href: '/draft-order/bsb', status: 'live' },
   { name: 'Standings', desc: 'Current standings with team names, ready to copy into Excel', icon: <ListOrdered size={22} />, href: '/standings/bsb', status: 'live' },
   { name: 'Rosters', desc: 'Every team\u2019s roster, one team or all, ready to copy into Excel', icon: <Users size={22} />, href: '/rosters/bsb', status: 'live' },
   { name: 'League Constitution', desc: 'Official rules, keeper penalties, and roster structure', icon: <FileText size={22} />, externalHref: '/docs/bsb/bsb-bylaws.pdf', status: 'live' },

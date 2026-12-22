@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { AlertTriangle, Check, Copy, RefreshCw } from 'lucide-react';
 import { ToolHeader } from '../../components/kff/ToolHeader';
@@ -51,7 +52,7 @@ interface DraftOrderData {
   fetchedAt: string;
 }
 
-const LEAGUES = ['kkl', 'kdl', 'mmh'];
+const LEAGUES = ['kkl', 'kdl', 'mmh', 'bsb'];
 const pts = (n: number) => n.toFixed(2);
 
 function statusLine(d: DraftOrderData) {
@@ -128,7 +129,7 @@ export default function DraftOrderPage() {
   );
 
   if (!known)
-    return shell(<p style={{ padding: 'var(--space-8)', fontFamily: 'var(--font-mono)', color: 'var(--kff-ink-dim)' }}>No draft order tracker for “{code}”. BSB uses the Draft Order Playoffs page.</p>);
+    return shell(<p style={{ padding: 'var(--space-8)', fontFamily: 'var(--font-mono)', color: 'var(--kff-ink-dim)' }}>No draft order tracker for “{code}”.</p>);
 
   if (isLoading)
     return shell(
@@ -183,6 +184,7 @@ export default function DraftOrderPage() {
 
         <p style={{ margin: '0 0 var(--space-5)', fontFamily: 'var(--font-body)', fontSize: 'var(--text-sm)', color: data.phase === 'final' ? 'var(--kff-ink-dim)' : '#FFC94D' }}>
           {statusLine(data)}
+          {code === 'bsb' && data.phase === 'playoffs' && ' Picks 1–8 follow the current Draft Order Playoffs totals and stay open until week 17 is final.'}
         </p>
 
         {data.seedingWarnings.length > 0 && (
@@ -257,6 +259,12 @@ export default function DraftOrderPage() {
         </section>
         <p style={{ margin: 'var(--space-3) 0 0', fontFamily: 'var(--font-body)', fontSize: 'var(--text-xs)', color: 'var(--kff-ink-mute)' }}>
           Shows where each team&apos;s own pick lands. Traded picks aren&apos;t reflected.
+          {code === 'bsb' && (
+            <>
+              {' '}Week-by-week scores for picks 1–8 are on the{' '}
+              <Link href="/bsb-draft-order" style={{ color: 'var(--league-color)', textDecoration: 'underline' }}>Draft Order Playoffs</Link> page.
+            </>
+          )}
         </p>
 
         <div style={{ display: 'grid', gap: 'var(--space-5)', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', marginTop: 'var(--space-6)' }}>

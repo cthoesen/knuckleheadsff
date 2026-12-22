@@ -1,6 +1,5 @@
 /**
- * Next season's draft order for KKL, KDL and MMH, live through the playoffs.
- * (BSB has its own Draft Order Playoffs — see bsb-draft-order.ts.)
+ * Next season's draft order for all four leagues, live through the playoffs.
  *
  * Bylaws, as checked against the actual 2026 drafts (all three matched once
  * traded picks were accounted for):
@@ -15,6 +14,13 @@
  *   bylaws can also be read as fewest points first; both gave the same 2026
  *   order).
  *
+ *   BSB — picks 1–8 come from the Draft Order Playoffs (bsb-draft-order.ts),
+ *   9–12 to first-round losers, 13–14 to second-round losers, runner-up 15,
+ *   champion 16. Within a round it is worst record first, then the
+ *   tiebreakers below, as in the commissioners' 2025 tracker workbook.
+ *   Article XIV.5b (picks 2–5 by worst winning percentage) contradicts
+ *   Article XI.4 and was not used for the 2026 draft; XI.4 is followed here.
+ *
  *   Ties on winning percentage: fewer points for, then more points against,
  *   then worse division record, then a coin flip.
  *
@@ -28,6 +34,7 @@
  * with the range it can still land in.
  */
 import { mflExport, LeagueCode } from './mfl';
+import { getDraftOrder as getDoPlayoffs, DoTeam } from './bsb-draft-order';
 
 type Format = 'top3' | 'rounds';
 
@@ -36,6 +43,8 @@ interface Rules {
   fieldSize: number;
   /** Same-division ties use division record before points (KDL, MMH). */
   divisionPctFirst: boolean;
+  /** Non-playoff teams are ordered by the Draft Order Playoffs (BSB). */
+  doPlayoffs?: boolean;
   draftName: string;
   rules: string[];
 }
@@ -78,6 +87,20 @@ export const DRAFT_ORDER_RULES: Partial<Record<LeagueCode, Rules>> = {
       'Pick 11: runner-up. Pick 12: MMH Super Bowl champion.',
       TIES,
       'Rookie draft: 5 rounds, same order every round.',
+    ],
+  },
+  bsb: {
+    format: 'rounds',
+    fieldSize: 8,
+    divisionPctFirst: true,
+    doPlayoffs: true,
+    draftName: 'free agent draft',
+    rules: [
+      'Picks 1–8: the Draft Order Playoffs. Highest total over weeks 15–17, plus the seed bonus, picks first.',
+      'Picks 9–12: first-round losers. Picks 13–14: second-round losers. Worst record first within each round.',
+      'Pick 15: runner-up. Pick 16: BSB champion.',
+      TIES,
+      'Serpentine draft: even-numbered rounds run in reverse.',
     ],
   },
 };
@@ -206,11 +229,14 @@ export async function getDraftOrder(code: LeagueCode, leagueId: string, season: 
   if (!rules) throw new Error(`No draft order rules for ${code}`);
   const opts = { leagueId, code, revalidate: 0 };
 
-  const [leagueJson, weeklyJson, bracketsJson] = await Promise.all([
+  const [leagueJson, weeklyJson, bracketsJson, doPlayoffs] = await Promise.all([
     mflExport(season, 'league', opts),
     mflExport(season, 'weeklyResults', { ...opts, params: { W: 'YTD' } }),
     mflExport(season, 'playoffBrackets', opts),
+    rules.doPlayoffs ? getDoPlayoffs(season) : null,
   ]);
+  const doTeams = new Map<string, DoTeam>((doPlayoffs?.teams ?? []).map((t) => [t.id, t]));
+  const doOpen = !!doPlayoffs?.inProgress;
 
   const league = leagueJson?.league ?? {};
   const lastRegular = parseInt(league.lastRegularSeasonWeek, 10) || 14;
@@ -246,9 +272,11 @@ export async function getDraftOrder(code: LeagueCode, leagueId: string, season: 
   const all = [...recs.values()];
 
   // --- Seeds by the bylaws ---
-  const bySeed = (a: Rec, b: Rec) => winPct(b) - winPct(a) || b.pf - a.pf || a.pa - b.pa;
+  // BSB counts one win as better than two ties (Article X.5d).
+  const wins = (a: Rec, b: Rec) => (code === 'bsb' ? b.w - a.w : 0);
+  const bySeed = (a: Rec, b: Rec) => winPct(b) - winPct(a) || wins(a, b) || b.pf - a.pf || a.pa - b.pa;
   const byDivisionRace = (a: Rec, b: Rec) =>
-    winPct(b) - winPct(a) || (rules.divisionPctFirst ? divPct(b) - divPct(a) : 0) || b.pf - a.pf || a.pa - b.pa;
+    winPct(b) - winPct(a) || wins(a, b) || (rules.divisionPctFirst ? divPct(b) - divPct(a) : 0) || b.pf - a.pf || a.pa - b.pa;
   const divisions = [...new Set(all.map((r) => r.division))];
   const winners = divisions.map((d) => all.filter((r) => r.division === d).sort(byDivisionRace)[0]).filter(Boolean).sort(bySeed);
   const wildCards = all.filter((r) => !winners.includes(r)).sort(bySeed).slice(0, rules.fieldSize - winners.length);
@@ -405,7 +433,9 @@ export async function getDraftOrder(code: LeagueCode, leagueId: string, season: 
     };
     for (const r of all) placed.set(r.id, statusFor(r.id));
 
-    const sorted = (ids: string[]) => ids.map((id) => recs.get(id)!).sort(draftSort).map((r) => r.id);
+    const sorted = (ids: string[], cmp: (a: Rec, b: Rec) => number = draftSort) => ids.map((id) => recs.get(id)!).sort(cmp).map((r) => r.id);
+    const byDoPick = (a: Rec, b: Rec) =>
+      (doTeams.get(a.id)?.pick ?? 99) - (doTeams.get(b.id)?.pick ?? 99) || draftSort(a, b);
     let order: string[];
     if (rules.format === 'top3') {
       const top = [third, ru, champ].filter(Boolean) as string[];
@@ -414,7 +444,7 @@ export async function getDraftOrder(code: LeagueCode, leagueId: string, season: 
       const nonField = all.map((r) => r.id).filter((id) => !field.has(id));
       const weeks = [...new Set(lostWeek.values())].sort((x, y) => x - y);
       order = [
-        ...sorted(nonField),
+        ...sorted(nonField, rules.doPlayoffs ? byDoPick : draftSort),
         ...weeks.flatMap((w) => sorted([...lostWeek].filter(([, lw]) => lw === w).map(([id]) => id))),
         ...([ru, champ].filter(Boolean) as string[]),
       ];
@@ -437,10 +467,13 @@ export async function getDraftOrder(code: LeagueCode, leagueId: string, season: 
         ranges.set(p.id, r ? [Math.min(r[0], i + 1), Math.max(r[1], i + 1)] : [i + 1, i + 1]);
       });
     }
+    // Total points can't be enumerated: until the last DO week is final, all
+    // of those picks are open.
+    if (doOpen) for (const id of doTeams.keys()) ranges.set(id, [1, doTeams.size]);
   }
 
-  const allFinal = populated && games.every((g) => finalChoice.has(g.key));
-  const live = views.some((v) => v.status === 'live');
+  const allFinal = populated && !doOpen && games.every((g) => finalChoice.has(g.key));
+  const live = views.some((v) => v.status === 'live') || [...doTeams.values()].some((t) => Object.values(t.weekLive).some(Boolean));
   const phase: DraftOrderResult['phase'] = !populated ? 'regular' : allFinal ? 'final' : 'playoffs';
 
   // What has actually happened — only games already final.
@@ -451,7 +484,10 @@ export async function getDraftOrder(code: LeagueCode, leagueId: string, season: 
     const range = ranges.get(p.id) ?? null;
     const set = phase === 'final' || (range != null && range[0] === range[1]);
     const real = actualStatus.get(p.id) ?? p.status;
-    const status = !populated
+    const dt = doTeams.get(p.id);
+    const status = dt
+      ? populated ? `Draft Order Playoffs: ${dt.total.toFixed(2)} pts` : `Projected for Draft Order Playoffs (+${dt.bonus})`
+      : !populated
       ? real === 'In playoffs' ? 'Projected playoff team' : 'Projected to miss playoffs'
       : real === 'In playoffs' ? 'Alive' : real;
     return {
@@ -471,6 +507,8 @@ export async function getDraftOrder(code: LeagueCode, leagueId: string, season: 
   for (let i = 0; i < picks.length - 1; i++) {
     if (groupOf(i) !== groupOf(i + 1)) continue;
     const a = recs.get(picks[i].id)!, b = recs.get(picks[i + 1].id)!;
+    const dt = doTeams.get(a.id);
+    if (dt) { picks[i].tiebreak = dt.tiebreak; continue; }
     if (winPct(a) === winPct(b)) picks[i].tiebreak = draftCompare(a, b)[1];
   }
 
