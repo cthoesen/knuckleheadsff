@@ -1,26 +1,20 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { Search, AlertTriangle } from 'lucide-react';
-import { ToolHeader } from '../components/kff/ToolHeader';
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { Figures, LeagueTitle, LoadFailed, LoadingTable, PageShell, SearchField, useApi } from '../components/gp/LeaguePage';
+import { Button } from '../components/ui/button';
+import { MAX_KEEPERS } from '../../lib/kkl';
 
 interface Keeper {
   playerId: string;
   player: string;
-  keeperRound: string;
-  keeperDraftPick: string | null;
+  keeperRound: string | null; // "K10"
+  keeperDraftPick: string | null; // "9.10"
   yearsRemaining: number | null;
   pyRoundDrafted: number | null;
-  pyPoints: number | null;
 }
-
-interface Team {
-  team: string;
-  franchiseId: string | null;
-  draftPicks: string[];
-  keepers: Keeper[];
-}
-
+interface Team { team: string; draftPicks: string[]; keepers: Keeper[] }
 interface BoardData {
   season: string;
   generatedAt: string;
@@ -30,271 +24,117 @@ interface BoardData {
   teams: Team[];
 }
 
-const MAX_KEEPERS = 6;
-
-/** "5.08" -> 508, so picks order by round then slot rather than as decimals. */
-function pickValue(pick?: string | null) {
-  if (!pick) return Number.MAX_SAFE_INTEGER;
-  const [r, s] = pick.split('.');
-  return parseInt(r, 10) * 100 + (parseInt(s, 10) || 0);
+function updated(iso: string) {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? '-' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-function formatUpdated(iso: string) {
-  const d = new Date(iso);
-  return isNaN(d.getTime())
-    ? '—'
-    : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+/** Where the cost came from, and whether another keeper pushed this one up. */
+function keeperNote(k: Keeper, lastSeason: number) {
+  const round = Number(k.keeperRound?.replace('K', ''));
+  const used = parseInt(k.keeperDraftPick ?? '', 10);
+  const from = k.pyRoundDrafted ? `${lastSeason} round ${k.pyRoundDrafted}` : k.pyRoundDrafted === 0 ? `Undrafted in ${lastSeason}` : '';
+  return [from, round && used && used < round ? `Cost round ${round}, moved up to ${used}` : ''].filter(Boolean).join('. ');
 }
 
 export default function KKLKeeperBoard() {
-  const [data, setData] = useState<BoardData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const { data, error, isLoading, refreshing, refresh } = useApi<BoardData>('/api/kkl-keepers');
+  const [query, setQuery] = useState('');
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const res = await fetch('/api/kkl-keepers');
-        if (!res.ok) throw new Error('Failed to load keeper board');
-        const json = await res.json();
-        if (json.error) throw new Error(json.error);
-        setData(json);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    load();
-  }, []);
+  const q = query.trim().toLowerCase();
+  const shown = useMemo(() => {
+    const hit = (name: string) => [name, name.split(', ').reverse().join(' ')].some((v) => v.toLowerCase().includes(q));
+    return (data?.teams ?? [])
+      .map((t) => ({ ...t, visible: !q || t.team.toLowerCase().includes(q) ? t.keepers : t.keepers.filter((k) => hit(k.player)) }))
+      .filter((t) => !q || t.visible.length > 0 || t.team.toLowerCase().includes(q));
+  }, [data, q]);
 
-  const teams = useMemo(() => {
-    if (!data) return [];
-    const q = search.trim().toLowerCase();
-    if (!q) return data.teams;
-    return data.teams
-      .map((t) => ({ ...t, keepers: t.keepers.filter((k) => k.player.toLowerCase().includes(q)) }))
-      .filter((t) => t.keepers.length > 0 || t.team.toLowerCase().includes(q));
-  }, [data, search]);
-
-  /** Picks a team no longer owns because a keeper consumes them. */
-  const consumedPicks = (t: Team) => new Set(t.keepers.map((k) => k.keeperDraftPick ?? ''));
-
-  if (isLoading)
+  if (!data)
     return (
-      <div className="min-h-screen league-kkl" style={{ background: 'var(--bg-base)' }}>
-        <div style={{ display: 'grid', placeItems: 'center', minHeight: '60vh', fontFamily: 'var(--font-mono)', color: 'var(--league-color)' }}>
-          <span className="kff-blink">LOADING KEEPER BOARD…</span>
-        </div>
-      </div>
+      <PageShell>
+        <LeagueTitle code="kkl" title="KKL Keeper Board" />
+        {isLoading ? <LoadingTable message="Setting up the board&hellip;" /> : <LoadFailed what="The keeper board" error={error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
     );
 
-  if (error || !data)
-    return (
-      <div className="min-h-screen league-kkl" style={{ background: 'var(--bg-base)', padding: 'var(--space-8)' }}>
-        <p style={{ color: 'var(--kff-red, #FF3B4E)', fontFamily: 'var(--font-mono)' }}>Error: {error}</p>
-      </div>
-    );
-
-  const notReported = data.teamsInLeague - data.teamsReported;
-  const priorSeason = String(Number(data.season) - 1);
-
+  const missing = data.teamsInLeague - data.teamsReported;
   return (
-    <div className="min-h-screen league-kkl" style={{ background: 'var(--bg-base)' }}>
-      <ToolHeader
-        code="KKL"
-        kicker="KKL · LEAGUE REFERENCE"
-        title="Keeper Board"
-        backHref="/kkl"
-        backLabel="KKL Hub"
-      />
+    <PageShell>
+      <LeagueTitle code="kkl" title={`${data.season} KKL Keeper Board`} />
+      <p className="mt-5 max-w-[60ch] text-pretty text-text-secondary">Every keeper declared for {data.season} and the draft pick each one used.</p>
+      <div className="mt-5">
+        <Figures items={[
+          { label: 'Keepers', value: data.totalKeepers },
+          { label: 'Teams reported', value: `${data.teamsReported} of ${data.teamsInLeague}` },
+          { label: 'Updated', value: updated(data.generatedAt) },
+        ]} />
+      </div>
+      {missing > 0 && (
+        <p className="mt-4 flex items-start gap-2 border-2 border-warning p-4">
+          <AlertTriangle size={18} aria-hidden className="mt-0.5 shrink-0 text-warning" />
+          {missing} {missing === 1 ? "team hasn't" : "teams haven't"} sent in keepers yet. An empty team here means nothing received, not that they&apos;re keeping nobody.
+        </p>
+      )}
+      <div className="mt-6 sm:w-72"><SearchField id="player" label="Player or team" placeholder="Find a keeper" value={query} onChange={setQuery} /></div>
 
-      <div style={{ maxWidth: 'var(--container-xl)', margin: '0 auto', padding: 'var(--space-6)' }}>
-        {/* Provenance — the board is only as current as the last export, so say so up front. */}
-        <div
-          style={{
-            display: 'flex', flexWrap: 'wrap', gap: 'var(--space-5)', alignItems: 'center',
-            justifyContent: 'space-between', marginBottom: 'var(--space-6)',
-            padding: 'var(--space-4) var(--space-5)', borderRadius: 'var(--radius-sm)',
-            background: 'var(--surface-inset)', border: '2px solid var(--kff-line)',
-          }}
-        >
-          <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap' }}>
-            <Stat label="Keepers Declared" value={String(data.totalKeepers)} />
-            <Stat label="Teams Reported" value={`${data.teamsReported} / ${data.teamsInLeague}`} />
-            <Stat label="Updated" value={formatUpdated(data.generatedAt)} />
-          </div>
-          <div style={{ position: 'relative', minWidth: 220, flex: '0 1 300px' }}>
-            <Search size={15} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--kff-ink-mute)' }} />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Find a player or team…"
-              style={{
-                width: '100%', padding: '9px 12px 9px 34px', borderRadius: 'var(--radius-xs)',
-                background: 'var(--bg-base)', border: '2px solid var(--kff-line-2)',
-                color: 'var(--kff-ink)', fontFamily: 'var(--font-body)', fontSize: 'var(--text-sm)',
-              }}
-            />
-          </div>
+      {shown.length === 0 && (
+        <div className="mt-6 border-2 border-input p-6">
+          <p className="font-bold">No keepers match.</p>
+          <p className="mt-1 text-text-secondary">Check the spelling, or show every team.</p>
+          <Button variant="outline" className="mt-4" onClick={() => setQuery('')}>Show all teams</Button>
         </div>
+      )}
 
-        {notReported > 0 && (
-          <div
-            style={{
-              display: 'flex', alignItems: 'center', gap: 10, marginBottom: 'var(--space-6)',
-              padding: 'var(--space-4) var(--space-5)', borderRadius: 'var(--radius-sm)',
-              background: 'color-mix(in srgb, #FFC94D 10%, transparent)',
-              border: '2px solid color-mix(in srgb, #FFC94D 35%, transparent)',
-            }}
-          >
-            <AlertTriangle size={16} style={{ color: '#FFC94D', flexShrink: 0 }} />
-            <span style={{ fontFamily: 'var(--font-body)', fontSize: 'var(--text-sm)', color: 'var(--kff-ink-dim)' }}>
-              {notReported} {notReported === 1 ? 'team has' : 'teams have'} not reported keepers yet — an empty team here
-              means no selections received, not a team keeping nobody.
-            </span>
-          </div>
-        )}
-
-        <div style={{ display: 'grid', gap: 'var(--space-5)', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
-          {teams.map((t) => {
-            const consumed = consumedPicks(t);
-            const remaining = t.draftPicks.filter((p) => !consumed.has(p));
-            return (
-              <section
-                key={t.team}
-                style={{
-                  border: '2px solid var(--kff-line)', borderRadius: 'var(--radius-sm)',
-                  background: 'var(--surface-card)', overflow: 'hidden',
-                }}
-              >
-                <header
-                  className="kff-scanlines"
-                  style={{
-                    padding: 'var(--space-4) var(--space-5)',
-                    borderBottom: '2px solid color-mix(in srgb, var(--league-color) 40%, transparent)',
-                    background: 'radial-gradient(120% 120% at 85% 0%, color-mix(in srgb, var(--league-color) 20%, transparent) 0%, transparent 60%), var(--surface-inset)',
-                    display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10,
-                  }}
-                >
-                  <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'var(--text-base)', textTransform: 'uppercase', letterSpacing: 'var(--tracking-wide)', color: 'var(--kff-ink)' }}>
-                    {t.team}
-                  </h2>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: t.keepers.length >= MAX_KEEPERS ? 'var(--league-color)' : 'var(--kff-ink-mute)', whiteSpace: 'nowrap' }}>
-                    {t.keepers.length} / {MAX_KEEPERS}
-                  </span>
-                </header>
-
-                {t.keepers.length === 0 ? (
-                  <p style={{ margin: 0, padding: 'var(--space-6) var(--space-5)', textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: 'var(--kff-ink-mute)' }}>
-                    No keepers reported
-                  </p>
-                ) : (
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead>
-                      <tr>
-                        <Th>Player</Th>
-                        <Th align="center">Yrs</Th>
-                        <Th align="center">Cost</Th>
-                        <Th align="right">Pick</Th>
+      <div className="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+        {shown.map((t) => {
+          const used = new Set(t.keepers.map((k) => k.keeperDraftPick));
+          const left = t.draftPicks.filter((p) => !used.has(p)).length;
+          return (
+            <section key={t.team} aria-label={t.team} className="flex min-w-0 flex-col border-2 border-input">
+              <div className="flex items-baseline justify-between gap-3 bg-table-head px-3 py-2.5 text-table-head-foreground md:px-4">
+                <h2 className="min-w-0 break-words font-sans text-lg font-bold leading-snug">{t.team}</h2>
+                <span className="num whitespace-nowrap font-semibold">{t.keepers.length} of {MAX_KEEPERS}</span>
+              </div>
+              {t.visible.length === 0 ? (
+                <p className="px-3 py-6 text-text-secondary md:px-4">No keepers reported.</p>
+              ) : (
+                <table className="w-full">
+                  <thead className="text-[0.9375rem] text-text-secondary">
+                    <tr>
+                      <th scope="col" className="px-3 py-2 text-left md:px-4">Player</th>
+                      <th scope="col" className="px-2 py-2 text-right">Years</th>
+                      <th scope="col" className="px-3 py-2 text-right md:px-4">Pick</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {t.visible.map((k) => (
+                      <tr key={k.playerId} className="border-t border-border align-top">
+                        <th scope="row" className="px-3 py-2 text-left font-semibold md:px-4">
+                          {k.player}
+                          <span className="block text-[0.875rem] font-normal text-muted-foreground">{keeperNote(k, Number(data.season) - 1)}</span>
+                        </th>
+                        <td className="num px-2 py-2 text-right text-text-secondary">{k.yearsRemaining ?? '-'}</td>
+                        <td className="num px-3 py-2 text-right font-bold md:px-4">{k.keeperDraftPick ?? '-'}</td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {t.keepers.map((k) => (
-                        <tr key={k.playerId} style={{ borderTop: '1px solid var(--kff-line)' }}>
-                          <td style={{ padding: '9px var(--space-4)', width: '99%' }}>
-                            <div style={{ fontFamily: 'var(--font-body)', fontWeight: 600, fontSize: 'var(--text-sm)', color: 'var(--kff-ink)' }}>
-                              {k.player}
-                            </div>
-                            {k.pyRoundDrafted ? (
-                              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-2xs)', color: 'var(--kff-ink-mute)', whiteSpace: 'nowrap' }}>
-                                {priorSeason} rd {k.pyRoundDrafted}
-                              </div>
-                            ) : null}
-                          </td>
-                          <td style={{ padding: '9px 8px', textAlign: 'center', whiteSpace: 'nowrap', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: 'var(--kff-ink-dim)' }}>
-                            {k.yearsRemaining ?? '—'}
-                          </td>
-                          <td style={{ padding: '9px 8px', textAlign: 'center', whiteSpace: 'nowrap', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: 'var(--kff-ink-dim)' }}>
-                            {k.keeperRound ?? '—'}
-                          </td>
-                          <td style={{ padding: '9px var(--space-4)', textAlign: 'right', whiteSpace: 'nowrap' }}>
-                            <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: 'var(--text-sm)', color: 'var(--league-color)' }}>
-                              {k.keeperDraftPick ?? '—'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-
-                <footer style={{ padding: 'var(--space-4) var(--space-5)', borderTop: '2px solid var(--kff-line)', background: 'var(--surface-inset)' }}>
-                  <div style={{ fontFamily: 'var(--font-pixel)', fontSize: 'var(--pixel-2xs)', color: 'var(--kff-ink-mute)', letterSpacing: '0.05em', marginBottom: 7 }}>
-                    DRAFT PICKS — {remaining.length} REMAINING
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                    {t.draftPicks.map((p) => {
-                      const used = consumed.has(p);
-                      return (
-                        <span
-                          key={p}
-                          title={used ? 'Used by a keeper' : 'Available'}
-                          style={{
-                            fontFamily: 'var(--font-mono)', fontSize: 'var(--text-2xs)',
-                            padding: '3px 6px', borderRadius: 3,
-                            border: '1px solid ' + (used ? 'transparent' : 'var(--kff-line-2)'),
-                            background: used ? 'color-mix(in srgb, var(--league-color) 18%, transparent)' : 'transparent',
-                            color: used ? 'var(--league-color)' : 'var(--kff-ink-dim)',
-                            textDecoration: used ? 'line-through' : 'none',
-                          }}
-                        >
-                          {p}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </footer>
-              </section>
-            );
-          })}
-        </div>
-
-        {teams.length === 0 && (
-          <p style={{ textAlign: 'center', padding: 'var(--space-8)', fontFamily: 'var(--font-mono)', color: 'var(--kff-ink-mute)' }}>
-            Nothing matches “{search}”.
-          </p>
-        )}
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <div className="mt-auto border-t-2 border-input px-3 py-3 md:px-4">
+                <h3 className="font-sans text-[0.9375rem] font-bold">{left} draft picks left</h3>
+                <ul className="num mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[0.9375rem]">
+                  {t.draftPicks.map((p) => (
+                    <li key={p}>{used.has(p) ? <s className="text-muted-foreground"><span className="sr-only">Used on a keeper: </span>{p}</s> : p}</li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          );
+        })}
       </div>
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-      <span style={{ fontFamily: 'var(--font-pixel)', fontSize: 'var(--pixel-2xs)', color: 'var(--kff-ink-mute)', letterSpacing: '0.05em' }}>
-        {label}
-      </span>
-      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-lg)', lineHeight: 1, color: 'var(--kff-ink)' }}>
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function Th({ children, align = 'left' }: { children: React.ReactNode; align?: 'left' | 'center' | 'right' }) {
-  return (
-    <th
-      style={{
-        padding: '7px var(--space-4)', textAlign: align, whiteSpace: 'nowrap',
-        fontFamily: 'var(--font-pixel)', fontSize: 'var(--pixel-2xs)', fontWeight: 400,
-        letterSpacing: '0.05em', color: 'var(--kff-ink-mute)',
-        background: 'var(--surface-inset)',
-      }}
-    >
-      {children}
-    </th>
+      <p className="mt-6 max-w-[70ch] text-pretty text-[0.9375rem] text-text-secondary">
+        Years left include {data.season}. Crossed-out picks were used on keepers. Players who weren&apos;t drafted in {Number(data.season) - 1} cost a 12th-round pick.
+      </p>
+    </PageShell>
   );
 }

@@ -25,7 +25,6 @@ export interface TradeCaps {
   irShare: number;
   /** Contract years cap. Only active players' years count. */
   years?: number;
-  note: string;
 }
 interface DraftPick { year: string; round: string; originalOwner: string }
 interface Franchise { id: string; name: string; players: Player[]; futurePicks: DraftPick[] }
@@ -34,7 +33,7 @@ interface Franchise { id: string; name: string; players: Player[]; futurePicks: 
 const PICK_VALUES: Record<string, number> = {
   '1': 12, '2': 10, '3': 8, '4': 7, '5': 6, '6': 5, '7': 4, '8': 3.5, '9': 3, '10': 2.5, '11': 2, '12': 1.5, '13': 1, '14': 0.5, '15': 0.5,
 };
-const pickValue = (p: DraftPick) => PICK_VALUES[p.round] || 1;
+const pickValue = (p: DraftPick) => PICK_VALUES[p.round] ?? 0.5; // KKL drafts 18 rounds
 const pickKey = (p: DraftPick) => `${p.year}-${p.round}-${p.originalOwner}`;
 /** Names the original owner only when the pick came from another team. */
 const pickLabel = (p: DraftPick, team: Franchise) =>
@@ -74,8 +73,8 @@ function capImpact(f: Franchise, gives: Offer, gets: Offer, caps: TradeCaps) {
   };
 }
 
-/** Trade Analyzer for any league. Pass `caps` when the league has a salary cap. */
-export function TradeAnalyzer({ code, caps }: { code: LeagueCode; caps?: TradeCaps }) {
+/** Trade Analyzer for any league. Pass `caps` when it has a salary cap; `note` ends up under the analysis. */
+export function TradeAnalyzer({ code, caps, note }: { code: LeagueCode; caps?: TradeCaps; note?: string }) {
   const title = `${code.toUpperCase()} Trade Analyzer`;
   const { data, error, isLoading, refreshing, refresh } = useApi<{ franchises: Franchise[] }>(`/api/${code}-trade-data`);
   const [a, setA] = useState<Side>(EMPTY);
@@ -118,7 +117,7 @@ export function TradeAnalyzer({ code, caps }: { code: LeagueCode; caps?: TradeCa
             <TeamPanel team={teamA} side={a} onChange={setA} caps={caps} />
             <TeamPanel team={teamB} side={b} onChange={setB} caps={caps} />
           </div>
-          <Analysis a={teamA} b={teamB} offerA={offer(teamA, a)} offerB={offer(teamB, b)} caps={caps} />
+          <Analysis a={teamA} b={teamB} offerA={offer(teamA, a)} offerB={offer(teamB, b)} caps={caps} note={note} />
         </>
       ) : (
         <div className="mt-8 border-2 border-input p-6">
@@ -200,7 +199,7 @@ function TeamPanel({ team, side, onChange, caps }: { team: Franchise; side: Side
   );
 }
 
-function Analysis({ a, b, offerA, offerB, caps }: { a: Franchise; b: Franchise; offerA: Offer; offerB: Offer; caps?: TradeCaps }) {
+function Analysis({ a, b, offerA, offerB, caps, note }: { a: Franchise; b: Franchise; offerA: Offer; offerB: Offer; caps?: TradeCaps; note?: string }) {
   if (offerA.count + offerB.count === 0) return null;
   const sum = offerA.value + offerB.value;
   const share = sum > 0 ? (offerA.value / sum) * 100 : 50; // share of the value team A gives up
@@ -225,7 +224,7 @@ function Analysis({ a, b, offerA, offerB, caps }: { a: Franchise; b: Franchise; 
         <Summary team={b} gives={offerB} gets={offerA} caps={caps} />
       </div>
       <p className="mt-8 max-w-[70ch] text-pretty text-[0.9375rem] text-text-secondary">
-        Player value is the {SEASON} weekly scoring average. Pick values are estimates.{caps && ` ${caps.note} Cap totals leave out penalties for cut players, so check MFL before you agree to anything close.`}
+        Player value is the {SEASON} weekly scoring average. Pick values are estimates.{note && ` ${note}`}{caps && ` Cap totals leave out penalties for cut players, so check MFL before you agree to anything close.`}
       </p>
     </section>
   );

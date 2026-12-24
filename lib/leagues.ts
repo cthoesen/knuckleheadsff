@@ -24,6 +24,8 @@ export interface League {
 }
 
 export const SEASON = '2026';
+/** Keeper and tag tools plan for the season after this one. */
+const NEXT_SEASON = Number(SEASON) + 1;
 const MFL = `https://www47.myfantasyleague.com/${SEASON}`;
 const mflOption = (id: string, o: string) => `${MFL}/options?L=${id}&O=${o}`;
 
@@ -40,7 +42,7 @@ export const LEAGUES: League[] = [
     blurb: 'The original',
     tagline: 'Lock your keepers, win the offseason.',
     tools: [
-      { name: 'Keeper Analyzer', desc: `Calculate keeper eligibility and draft costs for the ${SEASON} season`, href: '/kkl-keeper' },
+      { name: 'Keeper Analyzer', desc: `Calculate keeper eligibility and draft costs for the ${NEXT_SEASON} season`, href: '/kkl-keeper' },
       { name: 'Keeper Board', desc: 'Every team’s declared keepers and the picks they consume', href: '/kkl-keepers' },
       { name: 'Trade Analyzer', desc: 'Evaluate trade proposals with keeper implications', href: '/kkl-trade' },
       ...shared('kkl', 'free agent draft order'),
@@ -61,7 +63,7 @@ export const LEAGUES: League[] = [
     tools: [
       { name: 'Contract Manager', desc: 'Track contracts, tags (franchise/restricted), and free agents', href: '/kdl-contract' },
       { name: 'Unassigned Years', desc: 'Track waiver pickups that still need contract years assigned', href: '/kdl-years' },
-      { name: 'Tag Calculator', desc: `Calculate franchise and restricted tag costs for the ${SEASON} season`, href: '/kdl-tags' },
+      { name: 'Tag Calculator', desc: `Calculate franchise and restricted tag costs for the ${NEXT_SEASON} season`, href: '/kdl-tags' },
       { name: 'Dead Money Tracker', desc: `Track dead money penalties for the ${Number(SEASON) + 1} season from mid-season cuts`, href: '/kdl-dead-money' },
       { name: 'Trade Analyzer', desc: 'Evaluate trades with contract and cap implications', href: '/kdl-trade' },
       ...shared('kdl', 'rookie draft order'),
@@ -79,7 +81,7 @@ export const LEAGUES: League[] = [
     blurb: 'Salary cap',
     tagline: 'Salary-cap warfare with a hangover.',
     tools: [
-      { name: 'Salary Cap Manager', desc: `Track salaries, cap space, and ${SEASON} keeper costs`, href: '/mmh-keeper' },
+      { name: 'Salary Cap Manager', desc: `Track salaries, cap space, and ${NEXT_SEASON} keeper costs`, href: '/mmh-keeper' },
       { name: 'Trade Analyzer', desc: 'Evaluate trades with salary cap implications', href: '/mmh-trade' },
       ...shared('mmh', 'rookie draft order'),
       bylaws('mmh', 'Official rules, salary structure, and roster limits'),

@@ -1,535 +1,165 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Award, XCircle, CheckCircle, AlertCircle, Trophy } from 'lucide-react';
-import { ToolHeader } from '../components/kff/ToolHeader';
+import React, { useMemo, useState } from 'react';
+import {
+  Figures, LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed, SearchField, SelectField,
+  ToggleChip, td, tdWrap, th, useApi,
+} from '../components/gp/LeaguePage';
+import { Button } from '../components/ui/button';
+import { KeeperInput, KeeperTerms, MAX_KEEPERS, keeperTerms } from '../../lib/kkl';
 
-interface PlayerData {
-  name?: string;
-  nflTeam?: string;
-  position?: string;
-  acquired?: string;
-  contractYear?: number;
-  franchise?: string;
-  contractInfo?: string;
-  isRookie?: boolean;
-  injuryStatus?: string;
+interface KKLPlayer extends KeeperInput {
+  id: string;
+  name: string;
+  position: string;
+  nflTeam: string;
+  franchise: string;
 }
+type Row = KKLPlayer & { terms: KeeperTerms };
 
-function calculateKeeperStatus(player: PlayerData) {
-  if (!player || !player.name) {
-    return {
-      eligible: false,
-      reason: 'Invalid player data',
-      nextRound: null,
-      yearsRemaining: 0,
-      isRookie: false
-    };
-  }
+const ALL = 'all';
+const yearsLabel = (n: number) => (n === 1 ? 'Final year' : `${n} years`);
 
-  const isRookie = !!player.isRookie;
-  const acquired = player.acquired?.trim();
-  const currentYears = player.contractYear || null;
-  
-  // Parse acquired round (format is like "17.06" where 17 is the round)
-  let acquiredRound = null;
-  if (acquired) {
-    const match = acquired.match(/^(\d+)\./);
-    if (match) {
-      acquiredRound = parseInt(match[1]);
-    }
-  }
-  
-  // Rule: Players drafted in rounds 1-3 are ineligible
-  if (acquiredRound && acquiredRound <= 3) {
-    return {
-      eligible: false,
-      reason: 'Drafted in rounds 1-3',
-      nextRound: null,
-      yearsRemaining: null,
-      isRookie
-    };
-  }
-  
-  // Calculate years remaining for next season
-  let yearsRemaining;
-  if (currentYears === null) {
-    // Blank years = 3 years remaining next season
-    yearsRemaining = 3;
-  } else {
-    // Subtract 1 from current years
-    yearsRemaining = currentYears - 1;
-  }
-  
-  // If years remaining is 0 or less, player is ineligible
-  if (yearsRemaining <= 0) {
-    return {
-      eligible: false,
-      reason: 'No keeper years remaining',
-      nextRound: null,
-      yearsRemaining: 0,
-      isRookie
-    };
-  }
-  
-  // Calculate next season's draft round
-  let nextRound;
-  if (!acquired) {
-    // Blank acquired = 12th round
-    nextRound = 12;
-  } else if (isRookie) {
-    // Rookies stay in same round
-    nextRound = acquiredRound || 12;
-  } else {
-    // Regular players move up 2 rounds
-    nextRound = (acquiredRound || 12) - 2;
-  }
-  
-  // Ensure round doesn't go below 1
-  if (nextRound < 1) {
-    nextRound = 1;
-  }
-  
-  return {
-    eligible: true,
-    reason: null,
-    nextRound: nextRound,
-    yearsRemaining: yearsRemaining,
-    isRookie: isRookie
-  };
-}
-
-export default function KKLKeeperApp() {
-  const [players, setPlayers] = useState<PlayerData[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedTeam, setSelectedTeam] = useState('all');
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        // Fetch from OUR internal API route
-        const response = await fetch('/api/kkl-league-data');
-        
-        if (!response.ok) {
-           const errText = await response.text();
-           throw new Error(`Server Error ${response.status}: ${errText}`);
-        }
-        
-        const payload = await response.json();
-        if (payload.error) throw new Error(payload.error);
-        setPlayers(payload.players ?? []);
-      } catch (err: any) {
-        setError(`Error loading KKL league data: ${err.message}`);
-        console.error(err);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
+export default function KKLKeeperPage() {
+  const { data, error, isLoading, refreshing, refresh } = useApi<{ season: string; players: KKLPlayer[] }>('/api/kkl-league-data');
+  const [query, setQuery] = useState('');
+  const [team, setTeam] = useState(ALL);
+  const [eligibleOnly, setEligibleOnly] = useState(false);
 
   const teams = useMemo(() => {
-    const teamMap = new Map();
-    players.forEach(player => {
-      if (!player.name) return;
-      if (!teamMap.has(player.franchise)) {
-        teamMap.set(player.franchise, {
-          name: player.franchise,
-          players: []
-        });
-      }
-      teamMap.get(player.franchise).players.push({ 
-        ...player, 
-        keeperStatus: calculateKeeperStatus(player) 
-      });
+    const map = new Map<string, Row[]>();
+    (data?.players ?? []).forEach((p) => {
+      if (!map.has(p.franchise)) map.set(p.franchise, []);
+      map.get(p.franchise)!.push({ ...p, terms: keeperTerms(p) });
     });
-    return Array.from(teamMap.values());
-  }, [players]);
+    return [...map.entries()].map(([name, players]) => ({ name, players, eligible: players.filter((p) => p.terms.eligible).length }));
+  }, [data]);
 
-  const filteredTeams = useMemo(() => {
-    let result = teams;
-    if (selectedTeam !== 'all') {
-      result = result.filter(t => t.name === selectedTeam);
-    }
-    if (searchTerm) {
-      result = result.map(t => ({
-        ...t,
-        players: t.players.filter((p: PlayerData & { keeperStatus: ReturnType<typeof calculateKeeperStatus> }) => 
-          p.name ? p.name.toLowerCase().includes(searchTerm.toLowerCase()) : false
-        )
-      })).filter(t => t.players.length > 0);
-    }
-    return result;
-  }, [teams, selectedTeam, searchTerm]);
-
-  const stats = useMemo(() => {
-    const total = players.length;
-    const eligible = players.filter(p => calculateKeeperStatus(p).eligible).length;
-    const ineligible = total - eligible;
-    return { total, eligible, ineligible };
-  }, [players]);
-
-  if (isLoading) {
+  if (!data)
     return (
-      <div style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontFamily: 'var(--font-body)',
-          background: 'var(--bg-base)',
-          color: 'var(--league-color)'
-        }}>
-          <div style={{ textAlign: 'center' }}>
-            <Trophy className="w-12 h-12 mx-auto mb-4 animate-pulse" />
-            <p>Loading KKL keeper data...</p>
-          </div>
-      </div>
+      <PageShell>
+        <LeagueTitle code="kkl" title="KKL Keeper Analyzer" />
+        {isLoading ? <LoadingTable message="Pulling every roster from MFL&hellip;" /> : <LoadFailed what="The rosters" error={error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
     );
-  }
 
-  if (error || players.length === 0) {
-    return (
-      <div style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontFamily: 'var(--font-body)',
-          background: 'var(--bg-base)',
-          color: 'var(--kff-red)'
-        }}>
-          <div style={{ textAlign: 'center' }}>
-            <AlertCircle className="w-12 h-12 mx-auto mb-4" />
-            <p>{error || 'No KKL player data available'}</p>
-          </div>
-      </div>
-    );
-  }
+  const year = Number(data.season) + 1;
+  const q = query.trim().toLowerCase();
+  const shown = teams
+    .filter((t) => team === ALL || t.name === team)
+    .map((t) => ({
+      ...t,
+      visible: t.players.filter((p) => (!eligibleOnly || p.terms.eligible)
+        && (!q || [p.name, p.name.split(', ').reverse().join(' ')].some((v) => v.toLowerCase().includes(q)))),
+    }))
+    .filter((t) => t.visible.length > 0);
+  const eligible = teams.reduce((n, t) => n + t.eligible, 0);
+  const pick = (p: Row) => p.acquired || 'Undrafted';
+  const rookie = (p: Row) => p.isRookie && <span className="ml-2 text-[0.875rem] font-normal text-muted-foreground">Rookie</span>;
 
   return (
-    <>
-      <style jsx global>{`
-        * {
-          margin: 0;
-          padding: 0;
-          box-sizing: border-box;
-        }
-
-        body {
-          background: var(--bg-base);
-          min-height: 100vh;
-          overflow-x: hidden;
-        }
-      `}</style>
-
-      <div className="league-kkl" style={{ position: 'relative', zIndex: 1, fontFamily: 'var(--font-body)' }}>
-        <ToolHeader code="KKL" kicker="KKL · COMMISSIONER TOOL" title="Keeper Analyzer" backHref="/kkl" backLabel="KKL Hub" />
-
-        {/* Stats Cards */}
-        <div style={{ maxWidth: '1600px', margin: '0 auto', padding: '2rem 1.5rem' }}>
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-            gap: '1.5rem',
-          }}>
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(31, 182, 255, 0.3), rgba(0, 191, 202, 0.3))',
-              backdropFilter: 'blur(10px)',
-              borderRadius: '16px',
-              padding: '1.5rem',
-              border: '2px solid rgba(31, 182, 255, 0.3)',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-                <Award style={{ width: '20px', height: '20px', color: 'var(--kff-ink)' }} />
-                <span style={{ color: 'rgba(241, 241, 251, 0.6)', fontSize: '0.875rem', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700 }}>
-                  Total Players
-                </span>
-              </div>
-              <div style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--kff-ink)' }}>{stats.total}</div>
-            </div>
-            
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(56, 230, 107, 0.2), rgba(0, 200, 100, 0.2))',
-              backdropFilter: 'blur(10px)',
-              borderRadius: '16px',
-              padding: '1.5rem',
-              border: '2px solid rgba(56, 230, 107, 0.3)',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-                <CheckCircle style={{ width: '20px', height: '20px', color: 'var(--kff-green)' }} />
-                <span style={{ color: 'rgba(56, 230, 107, 0.6)', fontSize: '0.875rem', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700 }}>
-                  Eligible
-                </span>
-              </div>
-              <div style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--kff-green)' }}>{stats.eligible}</div>
-            </div>
-            
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(255, 77, 77, 0.2), rgba(200, 0, 100, 0.2))',
-              backdropFilter: 'blur(10px)',
-              borderRadius: '16px',
-              padding: '1.5rem',
-              border: '2px solid rgba(255, 77, 77, 0.3)',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-                <XCircle style={{ width: '20px', height: '20px', color: 'var(--kff-red)' }} />
-                <span style={{ color: 'rgba(255, 77, 77, 0.6)', fontSize: '0.875rem', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 700 }}>
-                  Ineligible
-                </span>
-              </div>
-              <div style={{ fontSize: '2.5rem', fontWeight: 900, color: 'var(--kff-red)' }}>{stats.ineligible}</div>
-            </div>
-          </div>
+    <PageShell>
+      <LeagueTitle code="kkl" title={`${year} KKL Keeper Analyzer`} teams={teams.length} />
+      <RefreshFailed error={error} what="these are the last rosters that loaded" />
+      <p className="mt-5 max-w-[60ch] text-pretty text-text-secondary">
+        Who each team can keep in {year}, and the draft round each player would cost. Teams can keep up to {MAX_KEEPERS}.
+      </p>
+      <div className="mt-5">
+        <Figures items={[
+          { label: 'Players', value: data.players.length },
+          { label: 'Can be kept', value: eligible },
+          { label: "Can't be kept", value: data.players.length - eligible },
+        ]} />
+      </div>
+      <div className="mt-6 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:flex lg:gap-4">
+        <div className="lg:w-64">
+          <SelectField id="team" label="Team" value={team} onChange={setTeam}>
+            <option value={ALL}>All teams</option>
+            {teams.map((t) => <option key={t.name} value={t.name}>{t.name.trim()}</option>)}
+          </SelectField>
         </div>
-        
-        {/* Filters */}
-        <div style={{ maxWidth: '1600px', margin: '0 auto', padding: '0 1.5rem 1rem' }}>
-          <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-            <div style={{ flex: '1 1 300px', position: 'relative' }}>
-              <Search style={{
-                position: 'absolute',
-                left: '1rem',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                width: '20px',
-                height: '20px',
-                color: 'var(--kff-ink)',
-              }} />
-              <input
-                type="text"
-                placeholder="Search players..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                style={{
-                  width: '100%',
-                  paddingLeft: '3rem',
-                  paddingRight: '1rem',
-                  paddingTop: '0.75rem',
-                  paddingBottom: '0.75rem',
-                  background: 'rgba(20, 20, 31, 0.5)',
-                  border: '2px solid rgba(31, 182, 255, 0.2)',
-                  borderRadius: '12px',
-                  color: 'var(--kff-ink)',
-                  fontSize: '1rem',
-                  outline: 'none',
-                }}
-                onFocus={(e) => e.currentTarget.style.borderColor = 'rgba(31, 182, 255, 0.6)'}
-                onBlur={(e) => e.currentTarget.style.borderColor = 'rgba(31, 182, 255, 0.2)'}
-              />
-            </div>
-            
-            <select
-              value={selectedTeam}
-              onChange={(e) => setSelectedTeam(e.target.value)}
-              style={{
-                padding: '0.75rem 1.5rem',
-                background: 'rgba(20, 20, 31, 0.5)',
-                border: '2px solid rgba(31, 182, 255, 0.2)',
-                borderRadius: '12px',
-                color: 'var(--kff-ink)',
-                fontSize: '1rem',
-                outline: 'none',
-                cursor: 'pointer',
-              }}
-              onFocus={(e) => e.currentTarget.style.borderColor = 'rgba(31, 182, 255, 0.6)'}
-              onBlur={(e) => e.currentTarget.style.borderColor = 'rgba(31, 182, 255, 0.2)'}
-            >
-              <option value="all">All Teams</option>
-              {teams.map(team => (
-                <option key={team.name} value={team.name}>{team.name}</option>
-              ))}
-            </select>
+        <div className="lg:w-64"><SearchField id="player" label="Player" placeholder="Find a player" value={query} onChange={setQuery} /></div>
+        <div className="flex gap-2 sm:col-span-2">
+          <div role="group" aria-label="Show players" className="flex gap-2">
+            <ToggleChip on={!eligibleOnly} onClick={() => setEligibleOnly(false)}>All</ToggleChip>
+            <ToggleChip on={eligibleOnly} onClick={() => setEligibleOnly(true)}>Can be kept</ToggleChip>
           </div>
-        </div>
-        
-        {/* Teams Grid */}
-        <div style={{ maxWidth: '1600px', margin: '0 auto', padding: '0 1.5rem 1.5rem' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-            {filteredTeams.map(team => (
-              <div key={team.name} style={{
-                background: 'rgba(20, 20, 31, 0.4)',
-                backdropFilter: 'blur(10px)',
-                borderRadius: '16px',
-                border: '2px solid rgba(31, 182, 255, 0.2)',
-                overflow: 'hidden',
-              }}>
-                <div style={{
-                  background: 'linear-gradient(90deg, rgba(31, 182, 255, 0.6), rgba(0, 191, 202, 0.6))',
-                  padding: '1rem 1.5rem',
-                  borderBottom: '1px solid rgba(31, 182, 255, 0.2)',
-                }}>
-                  <h2 style={{
-                    fontFamily: "'Orbitron', sans-serif",
-                    fontSize: '1.5rem',
-                    fontWeight: 900,
-                    color: 'var(--kff-ink)',
-                  }}>
-                    {team.name}
-                  </h2>
-                </div>
-                
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead>
-                      <tr style={{
-                        background: 'rgba(20, 20, 31, 0.4)',
-                        color: 'rgba(241, 241, 251, 0.6)',
-                        fontSize: '0.75rem',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                      }}>
-                        <th style={{ padding: '0.75rem 1.5rem', textAlign: 'left', fontWeight: 700 }}>Player</th>
-                        <th style={{ padding: '0.75rem 1.5rem', textAlign: 'left', fontWeight: 700 }}>Current Acq.</th>
-                        <th style={{ padding: '0.75rem 1.5rem', textAlign: 'left', fontWeight: 700 }}>Current Years</th>
-                        <th style={{ padding: '0.75rem 1.5rem', textAlign: 'left', fontWeight: 700 }}>Status</th>
-                        <th style={{ padding: '0.75rem 1.5rem', textAlign: 'left', fontWeight: 700 }}>2026 Round</th>
-                        <th style={{ padding: '0.75rem 1.5rem', textAlign: 'left', fontWeight: 700 }}>Years Left</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {team.players.map((player: PlayerData & { keeperStatus: ReturnType<typeof calculateKeeperStatus> }, idx: number) => (
-                        <tr 
-                          key={idx} 
-                          style={{
-                            borderTop: '1px solid rgba(31, 182, 255, 0.1)',
-                            opacity: player.keeperStatus.eligible ? 1 : 0.6,
-                            transition: 'background-color 0.2s',
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = player.keeperStatus.eligible 
-                              ? 'rgba(56, 230, 107, 0.05)' 
-                              : 'rgba(255, 77, 77, 0.05)';
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = 'transparent';
-                          }}
-                        >
-                          <td style={{ padding: '1rem 1.5rem', color: 'var(--kff-ink)', fontWeight: 500 }}>
-                            {player.name} <span style={{ color: 'var(--kff-ink-mute)', fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>{player.position} {player.nflTeam}</span>
-                          </td>
-                          <td style={{ padding: '1rem 1.5rem', color: 'rgba(241, 241, 251, 0.8)' }}>
-                            {player.acquired || '—'}
-                          </td>
-                          <td style={{ padding: '1rem 1.5rem', color: 'rgba(241, 241, 251, 0.8)' }}>
-                            {player.contractYear || '—'}
-                          </td>
-                          <td style={{ padding: '1rem 1.5rem' }}>
-                            {player.keeperStatus.eligible ? (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <CheckCircle style={{ width: '16px', height: '16px', color: 'var(--kff-green)' }} />
-                                <span style={{ color: 'var(--kff-green)', fontWeight: 700, fontSize: '0.875rem' }}>Eligible</span>
-                              </div>
-                            ) : (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <XCircle style={{ width: '16px', height: '16px', color: 'var(--kff-red)' }} />
-                                <span style={{ color: 'var(--kff-red)', fontSize: '0.875rem' }}>{player.keeperStatus.reason}</span>
-                              </div>
-                            )}
-                          </td>
-                          <td style={{ padding: '1rem 1.5rem' }}>
-                            {player.keeperStatus.eligible ? (
-                              <div style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.5rem',
-                                padding: '0.25rem 0.75rem',
-                                borderRadius: '9999px',
-                                background: 'rgba(31, 182, 255, 0.2)',
-                                border: '1px solid rgba(31, 182, 255, 0.4)',
-                              }}>
-                                <span style={{ color: 'var(--kff-ink)', fontWeight: 900, fontSize: '1.125rem' }}>
-                                  {player.keeperStatus.nextRound}
-                                </span>
-                                {player.keeperStatus.isRookie && (
-                                  <span style={{ fontSize: '0.75rem', color: 'var(--kff-ink)', fontWeight: 700 }}>(R)</span>
-                                )}
-                              </div>
-                            ) : (
-                              <span style={{ color: 'rgba(31, 182, 255, 0.4)' }}>—</span>
-                            )}
-                          </td>
-                          <td style={{ padding: '1rem 1.5rem' }}>
-                            {player.keeperStatus.eligible ? (
-                              <span style={{ color: 'var(--kff-ink)', fontWeight: 700 }}>
-                                {player.keeperStatus.yearsRemaining} {player.keeperStatus.yearsRemaining === 1 ? 'year' : 'years'}
-                              </span>
-                            ) : (
-                              <span style={{ color: 'rgba(31, 182, 255, 0.4)' }}>—</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        
-        {/* Rules Footer */}
-        <div style={{ maxWidth: '1600px', margin: '0 auto', padding: '0 1.5rem 2rem' }}>
-          <div style={{
-            background: 'rgba(20, 20, 31, 0.4)',
-            backdropFilter: 'blur(10px)',
-            borderRadius: '16px',
-            border: '2px solid rgba(31, 182, 255, 0.2)',
-            padding: '1.5rem',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
-              <AlertCircle style={{ width: '24px', height: '24px', color: 'var(--kff-ink)' }} />
-              <h3 style={{
-                fontFamily: "'Orbitron', sans-serif",
-                fontSize: '1.25rem',
-                fontWeight: 900,
-                color: 'var(--kff-ink)',
-              }}>
-                KKL Keeper Rules
-              </h3>
-            </div>
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-              gap: '1rem',
-              color: 'rgba(241, 241, 251, 0.8)',
-              fontSize: '0.875rem',
-              lineHeight: '1.6',
-            }}>
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-                <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                  <span style={{ color: 'var(--kff-ink)', fontWeight: 700 }}>•</span>
-                  <span>Players may be kept for a maximum of <strong style={{ color: 'var(--kff-ink)' }}>3 years</strong></span>
-                </li>
-                <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                  <span style={{ color: 'var(--kff-ink)', fontWeight: 700 }}>•</span>
-                  <span>Players drafted in <strong style={{ color: 'var(--kff-ink)' }}>rounds 1-3</strong> are ineligible</span>
-                </li>
-                <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                  <span style={{ color: 'var(--kff-ink)', fontWeight: 700 }}>•</span>
-                  <span>Undrafted players count as <strong style={{ color: 'var(--kff-ink)' }}>12th round</strong> picks</span>
-                </li>
-              </ul>
-              <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-                <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                  <span style={{ color: 'var(--kff-ink)', fontWeight: 700 }}>•</span>
-                  <span>Regular players move up <strong style={{ color: 'var(--kff-ink)' }}>2 rounds</strong> when kept</span>
-                </li>
-                <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                  <span style={{ color: 'var(--kff-ink)', fontWeight: 700 }}>•</span>
-                  <span>Rookies (R) stay in the <strong style={{ color: 'var(--kff-ink)' }}>same round</strong> when kept</span>
-                </li>
-                <li style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                  <span style={{ color: 'var(--kff-ink)', fontWeight: 700 }}>•</span>
-                  <span>Years remaining calculated as current years <strong style={{ color: 'var(--kff-ink)' }}>minus 1</strong></span>
-                </li>
-              </ul>
-            </div>
-          </div>
+          <RefreshButton refreshing={refreshing} onClick={refresh} />
         </div>
       </div>
-    </>
+
+      {shown.length === 0 && (
+        <div className="mt-6 border-2 border-input p-6">
+          <p className="font-bold">No players match.</p>
+          <p className="mt-1 text-text-secondary">Check the spelling, or show every team.</p>
+          <Button variant="outline" className="mt-4" onClick={() => { setQuery(''); setTeam(ALL); setEligibleOnly(false); }}>Show all players</Button>
+        </div>
+      )}
+
+      <div className="mt-8 grid gap-12">
+        {shown.map((t) => (
+          <section key={t.name} aria-label={t.name}>
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6">
+              <h2 className="heading-3 min-w-0 break-words">{t.name}</h2>
+              <p className="num text-text-secondary">{t.eligible} of {t.players.length} can be kept</p>
+            </div>
+            <div className="border-2 border-input">
+              <ul className="lg:hidden">
+                {t.visible.map((p, i) => (
+                  <li key={p.id} className={`flex justify-between gap-3 px-3 py-2.5 ${i ? 'border-t border-border' : ''}`}>
+                    <div className="min-w-0">
+                      <div className={`break-words font-bold ${p.terms.eligible ? '' : 'text-text-secondary'}`}>{p.name}</div>
+                      <div className="text-[0.9375rem] text-text-secondary">{p.position} {p.nflTeam}, {p.acquired ? `pick ${p.acquired}` : 'undrafted'}{p.isRookie && ', rookie'}</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className={p.terms.eligible ? 'num font-bold' : 'font-semibold text-text-secondary'}>{p.terms.eligible ? `Round ${p.terms.round}` : "Can't keep"}</div>
+                      <div className="text-[0.9375rem] text-text-secondary">{p.terms.eligible ? yearsLabel(p.terms.years) : p.terms.reason}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <table className="hidden w-full table-fixed border-collapse lg:table">
+                <thead className="bg-table-head text-table-head-foreground">
+                  <tr>
+                    <th scope="col" className={`${th} text-left`}>Player</th>
+                    <th scope="col" className={`${th} w-20 text-left`}>Pos</th>
+                    <th scope="col" className={`${th} w-20 text-left`}>NFL</th>
+                    <th scope="col" className={`${th} w-32 text-right`}>{data.season} pick</th>
+                    <th scope="col" className={`${th} w-32 text-right`}>{year} round</th>
+                    <th scope="col" className={`${th} w-32 text-right`}>Years left</th>
+                    <th scope="col" className={`${th} w-52 text-left`}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {t.visible.map((p, i) => (
+                    <tr key={p.id} className={`${i ? 'border-t border-border' : ''} transition-colors duration-150 hover:bg-surface-raised`}>
+                      <th scope="row" className={`${tdWrap} text-left font-semibold`}>{p.name}{rookie(p)}</th>
+                      <td className={`${td} text-text-secondary`}>{p.position}</td>
+                      <td className={`${td} text-text-secondary`}>{p.nflTeam}</td>
+                      <td className={`${td} num text-right text-text-secondary`}>{pick(p)}</td>
+                      <td className={`${td} num text-right text-lg font-bold`}>{p.terms.eligible ? p.terms.round : '-'}</td>
+                      <td className={`${td} num text-right`}>{p.terms.eligible ? yearsLabel(p.terms.years) : '-'}</td>
+                      <td className={`${td} ${p.terms.eligible ? 'font-semibold text-success' : 'text-text-secondary'}`}>{p.terms.eligible ? 'Can be kept' : p.terms.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <section className="mt-12">
+        <h2 className="heading-3 border-b-[3px] border-divider pb-2">Keeper rules</h2>
+        <ul className="mt-5 grid max-w-[60ch] list-disc gap-2.5 text-pretty pl-5 text-text-secondary marker:text-selected-mark">
+          <li>A keeper costs two rounds higher than his {data.season} pick. Rookies cost the same round.</li>
+          <li>Undrafted players cost a 12th-round pick, rookies included.</li>
+          <li>Anyone picked in rounds 1 to 3 goes back in the draft.</li>
+          <li>Players can be kept for 3 years in a row.</li>
+          <li>If two of your keepers land on the same round, one moves up to your next open round. The rounds here don&apos;t include that.</li>
+          <li>A keeper who moved up counts from the pick he used, not his original round, if you keep him again.</li>
+        </ul>
+      </section>
+    </PageShell>
   );
 }

@@ -166,7 +166,7 @@ export function Figures({ items }: { items: { label: string; value: React.ReactN
   return (
     <dl className="grid grid-cols-2 gap-0.5 border-2 border-input bg-input lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none">
       {items.map((f) => (
-        <div key={f.label} className="bg-background px-3 py-2.5 md:px-4">
+        <div key={f.label} className="bg-background px-3 py-2.5 md:px-4 max-lg:last:odd:col-span-2">
           <dt className="text-[0.875rem] text-text-secondary">{f.label}</dt>
           <dd className={`num text-xl font-bold ${f.bad ? 'text-destructive-text' : ''}`}>{f.value}</dd>
           {f.note && <dd className={`num text-[0.875rem] ${f.bad ? 'font-semibold text-destructive-text' : 'text-muted-foreground'}`}>{f.note}</dd>}
