@@ -11,7 +11,7 @@ const items = [
 ];
 
 /** Cream masthead with the red rule. Links move to <SiteTabBar> on phones. */
-export function SiteHeader({ active }: { active: Section }) {
+export function SiteHeader({ active }: { active?: Section }) {
   return (
     <header className="border-b-[5px] border-vermilion bg-header text-header-foreground">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-press-ink focus:px-4 focus:py-2 focus:text-newsprint">
@@ -43,7 +43,7 @@ export function SiteHeader({ active }: { active: Section }) {
 }
 
 /** The same four links on every page, fixed to the bottom on phones. */
-export function SiteTabBar({ active }: { active: Section }) {
+export function SiteTabBar({ active }: { active?: Section }) {
   return (
     <nav
       aria-label="Main"
