@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect, useState } from 'react';
 import { Shield, BookOpen, Home, LayoutGrid } from 'lucide-react';
 
 type Section = 'home' | 'leagues' | 'tools' | 'history';
@@ -10,8 +12,32 @@ const items = [
   { key: 'history' as Section, label: 'History', href: '/gallery', icon: BookOpen },
 ];
 
+/**
+ * Leagues and Tools are parts of the homepage, so there the highlight follows
+ * whichever part is on screen. Other pages keep the section they were given.
+ */
+function useSection(active?: Section) {
+  const [section, setSection] = useState(active);
+  useEffect(() => {
+    if (active !== 'home') return;
+    const update = () => {
+      const reached = (id: string) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= innerHeight * 0.3;
+      setSection(reached('tools') ? 'tools' : reached('leagues') ? 'leagues' : 'home');
+    };
+    update();
+    addEventListener('scroll', update, { passive: true });
+    addEventListener('resize', update);
+    return () => {
+      removeEventListener('scroll', update);
+      removeEventListener('resize', update);
+    };
+  }, [active]);
+  return active === 'home' ? section : active;
+}
+
 /** Cream masthead with the red rule. Links move to <SiteTabBar> on phones. */
 export function SiteHeader({ active }: { active?: Section }) {
+  const current = useSection(active);
   return (
     <header className="border-b-[5px] border-vermilion bg-header text-header-foreground">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-press-ink focus:px-4 focus:py-2 focus:text-newsprint">
@@ -30,7 +56,7 @@ export function SiteHeader({ active }: { active?: Section }) {
             <a
               key={i.key}
               href={i.href}
-              aria-current={i.key === active ? 'true' : undefined}
+              aria-current={i.key === current ? 'true' : undefined}
               className="border-b-[3px] border-transparent py-1.5 font-bold transition-colors duration-150 hover:border-press-ink/40 focus-visible:outline-vermilion aria-[current]:border-vermilion"
             >
               {i.label}
@@ -44,6 +70,7 @@ export function SiteHeader({ active }: { active?: Section }) {
 
 /** The same four links on every page, fixed to the bottom on phones. */
 export function SiteTabBar({ active }: { active?: Section }) {
+  const current = useSection(active);
   return (
     <nav
       aria-label="Main"
@@ -53,7 +80,7 @@ export function SiteTabBar({ active }: { active?: Section }) {
         <a
           key={i.key}
           href={i.href}
-          aria-current={i.key === active ? 'true' : undefined}
+          aria-current={i.key === current ? 'true' : undefined}
           className="flex min-h-14 flex-col items-center justify-center gap-0.5 text-[0.8125rem] font-bold focus-visible:-outline-offset-4 aria-[current]:bg-primary aria-[current]:text-primary-foreground"
         >
           <i.icon size={20} aria-hidden />
