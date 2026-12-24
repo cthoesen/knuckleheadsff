@@ -1,35 +1,10 @@
 import './globals.css';
-import { Orbitron, Rajdhani, Press_Start_2P, Share_Tech_Mono } from 'next/font/google';
+import { Pridi, Public_Sans } from 'next/font/google';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 
-const orbitron = Orbitron({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800', '900'],
-  variable: '--font-orbitron',
-  display: 'swap',
-});
-
-const rajdhani = Rajdhani({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700'],
-  variable: '--font-rajdhani',
-  display: 'swap',
-});
-
-const pressStart2P = Press_Start_2P({
-  subsets: ['latin'],
-  weight: ['400'],
-  variable: '--font-press-start-2p',
-  display: 'swap',
-});
-
-const shareTechMono = Share_Tech_Mono({
-  subsets: ['latin'],
-  weight: ['400'],
-  variable: '--font-share-tech-mono',
-  display: 'swap',
-});
+const pridi = Pridi({ subsets: ['latin'], weight: ['600', '700'], variable: '--font-pridi', display: 'swap' });
+const publicSans = Public_Sans({ subsets: ['latin'], variable: '--font-public-sans', display: 'swap' });
 
 export const metadata = {
   title: 'Knuckleheads Fantasy Football',
@@ -42,7 +17,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={`${orbitron.variable} ${rajdhani.variable} ${pressStart2P.variable} ${shareTechMono.variable}`}>
+    <html lang="en" className={`${pridi.variable} ${publicSans.variable}`}>
       <body>
         {children}
         <SpeedInsights />

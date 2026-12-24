@@ -3,8 +3,6 @@ import { Shield, BookOpen, Home, LayoutGrid } from 'lucide-react';
 
 type Section = 'home' | 'leagues' | 'tools' | 'history';
 
-// Plain links, not next/link: the arcade pages set their own global look, and a
-// full page load keeps the two from mixing while the restyle is under way.
 const items = [
   { key: 'home' as Section, label: 'Home', href: '/', icon: Home },
   { key: 'leagues' as Section, label: 'Leagues', href: '/#leagues', icon: Shield },

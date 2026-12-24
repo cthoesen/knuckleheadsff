@@ -46,13 +46,12 @@ components:
 
 # DESIGN.md
 
-Source of truth for knuckleheadsff.com. Tokens live in `app/game-program.css`, adapted from the approved
-Claude Design export. Use a token, not a raw value.
+Source of truth for knuckleheadsff.com. Tokens live in `app/globals.css`, adapted from the approved Claude
+Design export. Use a token, not a raw value.
 
-**Moving over page by page.** A page has the new look when its route is wrapped in `<GameProgram>`
-(`app/components/gp/GameProgram.tsx`). So far: `/draft-order/*`. Every other page still uses the old arcade
-tokens in `app/globals.css` and `app/components/kff/`. Don't build anything new on those, and don't mix the
-two on one page. The MFL skins in `public/css/` are separate and not covered here.
+Light is the default. A route goes dark when its `layout.tsx` uses `<GameProgram theme="dark">`
+(`app/components/gp/GameProgram.tsx`), usually through `DarkLayout`. The MFL skins in `public/css/` are
+separate and not covered here.
 
 ## Overview
 

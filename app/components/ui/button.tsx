@@ -4,7 +4,7 @@ import { cn } from "cn"
 import { Slot } from "radix-ui"
 
 // shadcn/ui button, set in the Game Program system: square corners, 2px
-// borders, no shadow. The focus ring comes from game-program.css.
+// borders, no shadow. The focus ring comes from globals.css.
 const buttonVariants = cva(
   "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 border-2 text-[0.9375rem] font-bold whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {

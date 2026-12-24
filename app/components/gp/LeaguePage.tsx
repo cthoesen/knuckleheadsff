@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { AlertOctagon, Check, ChevronDown, Copy, RefreshCw, Search } from 'lucide-react';
 import { LEAGUES, getLeague } from '../../../lib/leagues';
-import { copyText, formatFetched } from '../kff/SheetTools';
+import { copyText, formatFetched } from '@/lib/sheet';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { SiteFooter } from './SiteFooter';

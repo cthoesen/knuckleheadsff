@@ -6,7 +6,7 @@ import {
   CopyForExcel, LeagueSelect, LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed,
   ToggleChip, UnknownLeague, showPoints, td, tdWrap, th, useLeagueCode, useLeagueData,
 } from '../../components/gp/LeaguePage';
-import { formatFetched, toTsv } from '../../components/kff/SheetTools';
+import { formatFetched, toTsv } from '@/lib/sheet';
 import { Button } from '../../components/ui/button';
 
 interface Row {

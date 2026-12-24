@@ -3,7 +3,7 @@
 import React, { useEffect } from 'react';
 import { CircleDashed, Lock, Radio } from 'lucide-react';
 import { LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed, showPoints as show, td, tdWrap, th, useApi } from '../components/gp/LeaguePage';
-import { formatFetched } from '../components/kff/SheetTools';
+import { formatFetched } from '@/lib/sheet';
 
 interface DoTeam {
   id: string;
