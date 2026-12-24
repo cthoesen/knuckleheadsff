@@ -7,7 +7,8 @@ import {
   td, tdWrap, th, useApi,
 } from '../components/gp/LeaguePage';
 import { Button } from '../components/ui/button';
-import { DEAD_MONEY_MINIMUMS, dollars } from '../../lib/kdl';
+import { DEAD_MONEY_MINIMUMS } from '../../lib/kdl';
+import { dollars } from '../../lib/money';
 
 interface CutRow {
   playerCut: string;

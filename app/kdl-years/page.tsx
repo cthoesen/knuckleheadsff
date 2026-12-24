@@ -3,7 +3,8 @@
 import React, { useMemo } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed, td, tdWrap, th, useApi } from '../components/gp/LeaguePage';
-import { dollars } from '../../lib/kdl';
+import {  } from '../../lib/kdl';
+import { dollars } from '../../lib/money';
 
 interface UnassignedPlayer {
   name: string;

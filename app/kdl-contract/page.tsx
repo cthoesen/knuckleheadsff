@@ -7,7 +7,8 @@ import {
   ToggleChip, td, tdWrap, th, useApi,
 } from '../components/gp/LeaguePage';
 import { Button } from '../components/ui/button';
-import { SALARY_CAP, TagPlayer, YEARS_CAP, dollars, positionGroup, tagCosts, tagGroups } from '../../lib/kdl';
+import { SALARY_CAP, TagPlayer, YEARS_CAP, positionGroup, tagCosts, tagGroups } from '../../lib/kdl';
+import { dollars } from '../../lib/money';
 import { FRANCHISE_ALIASES } from './franchise-aliases';
 
 interface KDLPlayer {

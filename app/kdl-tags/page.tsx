@@ -2,7 +2,8 @@
 
 import React, { useMemo } from 'react';
 import { LeagueTitle, LoadFailed, LoadingTable, PageShell, td, tdWrap, th, useApi } from '../components/gp/LeaguePage';
-import { TagPlayer, dollars, tagGroups } from '../../lib/kdl';
+import { TagPlayer, tagGroups } from '../../lib/kdl';
+import { dollars } from '../../lib/money';
 
 const link = 'font-semibold text-link underline underline-offset-4 hover:text-link-hover';
 
