@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useMemo } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { ToolHeader } from '../components/kff/ToolHeader';
+import { LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed, td, tdWrap, th, useApi } from '../components/gp/LeaguePage';
+import { dollars } from '../../lib/kdl';
 
 interface UnassignedPlayer {
   name: string;
@@ -10,137 +11,76 @@ interface UnassignedPlayer {
   franchise: string;
   position: string;
   salary: number;
-  contractYear: number;
   isTaxi: boolean;
 }
 
-export default function KDLYearsApp() {
-  const [players, setPlayers] = useState<UnassignedPlayer[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const response = await fetch('/api/kdl-years-data');
-        if (!response.ok) throw new Error('Failed to fetch KDL data');
-        const data = await response.json();
-        if (data.error) throw new Error(data.error);
-        setPlayers(data.players ?? []);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
-
+export default function KDLYearsPage() {
+  const { data, error, isLoading, refreshing, refresh } = useApi<{ season: string; players: UnassignedPlayer[] }>('/api/kdl-years-data');
   const teams = useMemo(() => {
-    const teamMap = new Map();
-    players.forEach(player => {
-      if (!teamMap.has(player.franchise)) {
-        teamMap.set(player.franchise, { name: player.franchise, players: [] });
-      }
-      teamMap.get(player.franchise).players.push(player);
-    });
-    return Array.from(teamMap.values());
-  }, [players]);
+    const map = new Map<string, UnassignedPlayer[]>();
+    (data?.players ?? []).forEach((p) => map.set(p.franchise, [...(map.get(p.franchise) ?? []), p]));
+    return [...map.entries()];
+  }, [data]);
 
-  if (isLoading) return (
-    <div className="min-h-screen cyber-bg flex items-center justify-center">
-      <div className="text-[#a95ef5] font-mono animate-pulse text-xl">SCANNING ROSTERS...</div>
-    </div>
-  );
+  if (!data)
+    return (
+      <PageShell>
+        <LeagueTitle code="kdl" title="KDL Unassigned Years" />
+        {isLoading ? <LoadingTable message="Checking every roster on MFL&hellip;" /> : <LoadFailed what="The rosters" error={error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
+    );
 
-  if (error) return (
-    <div className="min-h-screen cyber-bg p-8 text-rose-500">Error: {error}</div>
-  );
-
+  const n = data.players.length;
   return (
-    <div className="min-h-screen league-kdl" style={{ background: 'var(--bg-base)' }}>
-      <ToolHeader code="KDL" kicker="KDL · COMMISSIONER TOOL" title="Unassigned Years" backHref="/kdl" backLabel="KDL Hub" />
-
-      {/* Summary Badge */}
-      <div className="max-w-7xl mx-auto px-6 pt-6 flex justify-end">
-        {players.length > 0 ? (
-          <div className="flex items-center gap-2 bg-amber-500/10 border border-amber-500/30 px-4 py-2 rounded-lg">
-            <AlertTriangle size={16} className="text-amber-500" />
-            <span className="text-amber-400 font-mono font-bold text-sm">
-              {players.length} PLAYER{players.length !== 1 ? 'S' : ''} NEED YEARS
-            </span>
-          </div>
+    <PageShell>
+      <LeagueTitle code="kdl" title={`${data.season} KDL Unassigned Years`} />
+      <RefreshFailed error={error} what="this is the last list that loaded" />
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+        {n > 0 ? (
+          <p role="status" className="flex items-center gap-2 text-lg font-bold"><AlertTriangle size={20} aria-hidden className="shrink-0 text-warning" /> {n} {n === 1 ? 'player needs' : 'players need'} contract years.</p>
         ) : (
-          <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 px-4 py-2 rounded-lg">
-            <CheckCircle2 size={16} className="text-emerald-500" />
-            <span className="text-emerald-400 font-mono font-bold text-sm">
-              ALL CLEAR
-            </span>
-          </div>
+          <p role="status" className="flex items-center gap-2 text-lg font-bold"><CheckCircle2 size={20} aria-hidden className="shrink-0 text-success" /> All clear.</p>
         )}
+        <RefreshButton refreshing={refreshing} onClick={refresh} />
       </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-6 py-8">
-        {/* Empty State */}
-        {players.length === 0 && (
-          <div className="cyber-card border-emerald-500/20 text-center py-16">
-            <CheckCircle2 size={64} className="text-emerald-500 mx-auto mb-4" />
-            <h2 className="text-2xl font-bold text-emerald-400 mb-2">ALL PLAYERS HAVE YEARS ASSIGNED</h2>
-            <p className="text-zinc-500 font-mono">No action needed — every rostered player has contract years.</p>
-          </div>
-        )}
-
-        {/* Teams List */}
-        <div className="space-y-8">
-          {teams.map((team: any) => (
-            <div key={team.name} className="cyber-card border-[#8a2be2]/20">
-              <div className="p-6 border-b border-zinc-800/50 bg-zinc-900/30 flex items-center justify-between">
-                <h2 className="text-2xl font-bold text-white">{team.name}</h2>
-                <div className="flex items-center gap-2 bg-amber-500/10 border border-amber-500/30 px-3 py-1 rounded">
-                  <AlertTriangle size={14} className="text-amber-500" />
-                  <span className="text-amber-400 font-mono font-bold text-sm">
-                    {team.players.length}
-                  </span>
-                </div>
+      {n === 0 ? (
+        <div className="mt-6 border-2 border-input p-6 md:p-8">
+          <h2 className="heading-3">Every player has years.</h2>
+          <p className="mt-2 max-w-[56ch] text-text-secondary">Nobody owes the commissioner anything. New waiver pickups show up here until their contract years are set on MFL.</p>
+        </div>
+      ) : (
+        <div className="mt-6 grid gap-10">
+          {teams.map(([name, players]) => (
+            <section key={name} aria-label={name}>
+              <div className="mb-3 flex items-baseline justify-between gap-4">
+                <h2 className="heading-4 min-w-0 break-words">{name}</h2>
+                <span className="num whitespace-nowrap text-[0.9375rem] text-text-secondary">{players.length} {players.length === 1 ? 'player' : 'players'}</span>
               </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-zinc-950/50 text-xs text-zinc-500 uppercase font-bold tracking-wider">
-                      <th className="px-6 py-3">Player</th>
-                      <th className="px-6 py-3">Position</th>
-                      <th className="px-6 py-3">Salary</th>
-                      <th className="px-6 py-3 text-center">Years</th>
+              <table className="w-full border-2 border-input">
+                <thead className="bg-table-head text-table-head-foreground">
+                  <tr>
+                    <th scope="col" className={`${th} text-left`}>Player</th>
+                    <th scope="col" className={`${th} text-left`}>Pos</th>
+                    <th scope="col" className={`${th} text-left`}>NFL</th>
+                    <th scope="col" className={`${th} text-right`}>Salary</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {players.map((p, i) => (
+                    <tr key={`${p.name}-${p.nflTeam}`} className={i ? 'border-t border-border' : ''}>
+                      <th scope="row" className={`${tdWrap} text-left font-semibold`}>{p.name}{p.isTaxi && <span className="ml-2 text-[0.875rem] font-normal text-muted-foreground">Taxi</span>}</th>
+                      <td className={`${td} text-text-secondary`}>{p.position}</td>
+                      <td className={`${td} text-text-secondary`}>{p.nflTeam}</td>
+                      <td className={`${td} num text-right`}>{dollars(p.salary)}</td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-800/50">
-                    {team.players.map((p: UnassignedPlayer, i: number) => (
-                      <tr key={i} className={`hover:bg-[#8a2be2]/5 transition-colors ${p.isTaxi ? 'opacity-70 bg-amber-500/5' : ''}`}>
-                        <td className="px-6 py-3">
-                          <div className="font-bold text-zinc-200">
-                            {p.name} <span className="text-zinc-500 font-mono text-xs">{p.nflTeam}</span>
-                          </div>
-                          {p.isTaxi && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-500 border border-amber-500/30 font-mono mt-1 inline-block">TAXI</span>
-                          )}
-                        </td>
-                        <td className="px-6 py-3 font-mono text-zinc-400">{p.position}</td>
-                        <td className="px-6 py-3 font-mono text-[#a95ef5]">${p.salary}</td>
-                        <td className="px-6 py-3 text-center">
-                          <span className="text-rose-500 font-mono font-bold animate-pulse">
-                            {p.contractYear === 0 ? '—' : p.contractYear}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                  ))}
+                </tbody>
+              </table>
+            </section>
           ))}
         </div>
-      </div>
-    </div>
+      )}
+    </PageShell>
   );
 }

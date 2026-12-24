@@ -1,173 +1,79 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
-import { ArrowLeft, Shield, DollarSign } from 'lucide-react';
-import { ToolHeader } from '../components/kff/ToolHeader';
+import React, { useMemo } from 'react';
+import { LeagueTitle, LoadFailed, LoadingTable, PageShell, td, tdWrap, th, useApi } from '../components/gp/LeaguePage';
+import { TagPlayer, dollars, tagGroups } from '../../lib/kdl';
 
-interface TagPlayer {
-  Player: string;
-  Position: string;
-  Salary: string;
-}
+const link = 'font-semibold text-link underline underline-offset-4 hover:text-link-hover';
 
-interface PositionalGroup {
-  name: string;
-  players: TagPlayer[];
-  franchise: number;
-  restricted: number;
-}
+export default function KDLTagsPage() {
+  const { data, error, isLoading, refreshing, refresh } = useApi<{ season: number; players: TagPlayer[] }>('/api/kdl-tag-data');
+  const groups = useMemo(() => tagGroups(data?.players ?? []), [data]);
 
-function getPositionGroup(pos: string) {
-  if (pos === 'DT' || pos === 'DE') return 'DL';
-  if (pos === 'CB' || pos === 'S') return 'DB';
-  return pos; 
-}
-
-export default function KDLTagsApp() {
-  const [groups, setGroups] = useState<PositionalGroup[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  // Season the salary snapshot was taken in; tags price the following season.
-  const [dataSeason, setDataSeason] = useState<number | null>(null);
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const response = await fetch('/api/kdl-tag-data');
-        if (!response.ok) throw new Error('Failed to fetch Tag data');
-        const json: { season: number; players: TagPlayer[] } = await response.json();
-        const data = json.players ?? [];
-        setDataSeason(json.season ?? null);
-        
-        const groupMap: Record<string, TagPlayer[]> = {};
-        const groupNames = ['QB', 'RB', 'WR', 'TE', 'PK', 'LB', 'DL', 'DB'];
-        
-        groupNames.forEach(g => groupMap[g] = []);
-
-        data.forEach(p => {
-          let rawPos = p.Position;
-          if (!rawPos || rawPos === 'UNK') {
-            const parts = p.Player.split(' ');
-            rawPos = parts[parts.length - 1].replace(/[^a-zA-Z]/g, '');
-          }
-          const g = getPositionGroup(rawPos);
-          if (groupMap[g]) groupMap[g].push(p);
-        });
-
-        const calculatedGroups = groupNames.map(name => {
-          const sorted = groupMap[name].sort((a, b) => 
-            (parseFloat(b.Salary) || 0) - (parseFloat(a.Salary) || 0)
-          );
-
-          const top10 = sorted.slice(0, 10);
-          
-          const top5Salaries = top10.slice(0, 5).map(p => parseFloat(p.Salary) || 0);
-          const top10Salaries = top10.slice(0, 10).map(p => parseFloat(p.Salary) || 0);
-
-          const franchise = top5Salaries.length ? top5Salaries.reduce((a,b)=>a+b,0)/top5Salaries.length : 0;
-          const restricted = top10Salaries.length ? top10Salaries.reduce((a,b)=>a+b,0)/top10Salaries.length : 0;
-
-          return {
-            name,
-            players: top10,
-            franchise,
-            restricted
-          };
-        });
-
-        setGroups(calculatedGroups);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
-
-  if (isLoading) return (
-    <div className="min-h-screen cyber-bg flex items-center justify-center">
-      <div className="text-[#a95ef5] font-mono animate-pulse text-xl">LOADING OFFICIAL TAGS...</div>
-    </div>
-  );
+  if (!data)
+    return (
+      <PageShell>
+        <LeagueTitle code="kdl" title="KDL Tag Calculator" />
+        {isLoading ? <LoadingTable message="Loading the week 12 salaries&hellip;" /> : <LoadFailed what="The tag prices" error={error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
+    );
 
   return (
-    <div className="min-h-screen league-kdl" style={{ background: 'var(--bg-base)' }}>
-      <ToolHeader code="KDL" kicker="KDL · COMMISSIONER TOOL" title="Official Tag Auditor" backHref="/kdl" backLabel="KDL Hub" />
-
-      <div className="max-w-7xl mx-auto px-4 pt-6 flex items-center justify-between flex-wrap gap-2">
-        <p className="text-xs font-mono uppercase" style={{ color: 'var(--kff-ink-mute)' }}>
-          {dataSeason
-            ? `Based on ${dataSeason} Week 12 salaries (projected for ${dataSeason + 1})`
-            : 'Based on Week 12 salaries'}
-        </p>
-        <Link href="/kdl-contract" className="inline-flex items-center gap-2 text-[#a95ef5] text-xs font-mono font-bold">
-          Contract Manager <ArrowLeft size={12} className="rotate-180" />
-        </Link>
+    <PageShell>
+      <LeagueTitle code="kdl" title={`${data.season + 1} KDL Tag Prices`} />
+      <div className="mt-6 grid gap-8 lg:grid-cols-[3fr_2fr] lg:gap-14">
+        <table className="w-full border-2 border-input">
+          <caption className="sr-only">Tag prices by position</caption>
+          <thead className="bg-table-head text-table-head-foreground">
+            <tr>
+              <th scope="col" className={`${th} text-left max-[359px]:px-2`}>Position</th>
+              <th scope="col" className={`${th} text-right max-[359px]:px-2`}>Franchise</th>
+              <th scope="col" className={`${th} text-right max-[359px]:px-2`}>Restricted</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map((g, i) => (
+              <tr key={g.code} className={i ? 'border-t border-border' : ''}>
+                <th scope="row" className={`${tdWrap} text-left font-semibold`}><a href={`#${g.code}`} className="underline-offset-4 hover:underline">{g.name}</a></th>
+                <td className={`${td} num text-right text-lg font-bold`}>{dollars(Math.round(g.franchise))}</td>
+                <td className={`${td} num text-right text-lg font-bold`}>{dollars(Math.round(g.restricted))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <section>
+          <h2 className="heading-4 border-b-[3px] border-divider pb-2">How prices are set</h2>
+          <ul className="mt-4 grid max-w-[56ch] list-disc gap-2.5 text-pretty pl-5 text-text-secondary marker:text-selected-mark">
+            <li>Based on salaries at the end of week 12, {data.season}.</li>
+            <li><b className="text-foreground">Franchise:</b> the average of the top 5 salaries at the position, or 120% of the player&apos;s own salary, whichever is more. One per team.</li>
+            <li><b className="text-foreground">Restricted:</b> the average of the top 10, or 110% of the player&apos;s own salary, whichever is more.</li>
+            <li>Prices here are the position averages. The <a href="/kdl-contract" className={link}>Contract Manager</a> works out the exact cost for each player.</li>
+          </ul>
+        </section>
       </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 py-6">
-        <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
-          {groups.map(group => (
-            <div key={group.name} className="cyber-card border-[#8a2be2]/20 flex flex-col overflow-hidden">
-              
-              <div className="p-3 bg-zinc-900/50 border-b border-zinc-800">
-                <div className="flex items-center justify-between mb-2">
-                  <h2 className="text-xl font-black text-white">{group.name}</h2>
-                  <div className="p-1.5 bg-[#8a2be2]/10 rounded-lg">
-                    {group.name === 'DL' || group.name === 'DB' ? <Shield size={16} className="text-[#a95ef5]" /> : <DollarSign size={16} className="text-[#a95ef5]" />}
-                  </div>
-                </div>
-                
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="bg-zinc-950 p-1.5 rounded border border-zinc-800 text-center">
-                    <div className="text-[8px] uppercase text-zinc-500 font-bold">Franchise (Top 5)</div>
-                    {/* CHANGED Math.ceil to Math.round */}
-                    <div className="text-base font-mono font-bold text-[#a95ef5]">${Math.round(group.franchise)}</div>
-                  </div>
-                  <div className="bg-zinc-950 p-1.5 rounded border border-zinc-800 text-center">
-                    <div className="text-[8px] uppercase text-zinc-500 font-bold">Restricted (Top 10)</div>
-                    {/* CHANGED Math.ceil to Math.round */}
-                    <div className="text-base font-mono font-bold text-cyan-400">${Math.round(group.restricted)}</div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex-1 overflow-hidden p-0">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-zinc-950/30 text-[9px] text-zinc-500 uppercase">
-                    <tr>
-                      <th className="px-2 py-1.5 w-8 text-center">#</th>
-                      <th className="px-1 py-1.5">Player</th>
-                      <th className="px-2 py-1.5 text-right">Sal</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-800/30">
-                    {group.players.map((p, i) => (
-                      <tr key={p.Player} className={i < 5 ? 'bg-[#8a2be2]/5' : ''}>
-                        <td className="px-2 py-1 text-center font-mono text-[10px] text-zinc-600">{i + 1}</td>
-                        <td className="px-1 py-1">
-                          <div className="text-zinc-300 font-bold text-[11px] truncate max-w-[110px] md:max-w-[130px]">{p.Player}</div>
-                        </td>
-                        <td className="px-2 py-1 text-right font-mono text-[#a95ef5] whitespace-nowrap">
-                          ${p.Salary}
-                        </td>
-                      </tr>
-                    ))}
-                    {group.players.length === 0 && (
-                      <tr><td colSpan={3} className="p-4 text-center text-zinc-600">No Data</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              
-              <div className="p-1.5 bg-zinc-950/30 border-t border-zinc-800 text-[8px] text-center text-zinc-600 font-mono">
-                TOP 5: FRANCHISE • TOP 10: RESTRICTED
-              </div>
-            </div>
-          ))}
-        </div>
+      <h2 className="heading-3 mt-12 border-b-[3px] border-divider pb-2">Top 10 salaries by position</h2>
+      <div className="mt-6 grid gap-8 sm:grid-cols-2 xl:grid-cols-4">
+        {groups.map((g) => (
+          <section key={g.code} id={g.code} aria-label={g.name} className="scroll-mt-4">
+            <h3 className="heading-5 mb-2">{g.name}</h3>
+            <table className="w-full border-2 border-input">
+              <thead className="sr-only"><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Salary</th></tr></thead>
+              <tbody>
+                {g.players.map((p, i) => (
+                  <tr key={`${p.Player}-${i}`} className={i === 0 ? '' : i === 5 ? 'border-t-2 border-t-divider' : 'border-t border-border'}>
+                    <td className="num h-10 w-10 pl-3 text-muted-foreground">{i + 1}</td>
+                    <th scope="row" className="px-2 py-1.5 text-left font-semibold">{p.Player}</th>
+                    <td className="num pr-3 text-right">{dollars(parseFloat(p.Salary) || 0)}</td>
+                  </tr>
+                ))}
+                {g.players.length === 0 && <tr><td colSpan={3} className="p-3 text-text-secondary">No salaries at this position.</td></tr>}
+              </tbody>
+            </table>
+          </section>
+        ))}
       </div>
-    </div>
+      <p className="mt-4 text-[0.9375rem] text-text-secondary">The gold line marks the top 5, which set the franchise price. All 10 set the restricted price.</p>
+    </PageShell>
   );
 }

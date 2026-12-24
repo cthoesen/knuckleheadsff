@@ -1,448 +1,206 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { AlertCircle, Search, Skull, ChevronDown, ChevronUp } from 'lucide-react';
-import { ToolHeader } from '../components/kff/ToolHeader';
+import React, { useMemo, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import {
+  Figures, LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed, SearchField, SelectField,
+  td, tdWrap, th, useApi,
+} from '../components/gp/LeaguePage';
+import { Button } from '../components/ui/button';
+import { DEAD_MONEY_MINIMUMS, dollars } from '../../lib/kdl';
 
 interface CutRow {
-  franchise: string;
   playerCut: string;
   salaryWhenCut: number;
   yearsWhenCut: number;
   salaryCapPenalty: number;
   deadMoney: number;
-  /** Unix seconds of the cut, straight from MFL. */
   timestamp: number;
-  /** ISO 8601 instant of the cut. */
   cutAt: string;
 }
+interface FranchiseData { name: string; cuts: CutRow[]; totalDeadMoney: number; totalInSeasonPenalty: number }
+interface DeadMoneyData { targetYear: string; newYear: string; franchises: FranchiseData[]; allCuts: CutRow[] }
 
-interface FranchiseData {
-  name: string;
-  cuts: CutRow[];
-  totalDeadMoney: number;
-  totalInSeasonPenalty: number;
-}
+const ALL = 'all';
+const SORTS = {
+  dead: (a: FranchiseData, b: FranchiseData) => b.totalDeadMoney - a.totalDeadMoney,
+  penalty: (a: FranchiseData, b: FranchiseData) => b.totalInSeasonPenalty - a.totalInSeasonPenalty,
+  name: (a: FranchiseData, b: FranchiseData) => a.name.localeCompare(b.name),
+};
+const sum = (cuts: CutRow[], key: 'deadMoney' | 'salaryCapPenalty') => cuts.reduce((n, c) => n + c[key], 0);
+const cutsLabel = (n: number) => `${n} ${n === 1 ? 'cut' : 'cuts'}`;
+/** True only when the bylaws' minimum is what set the charge. */
+const minimumApplied = (c: CutRow) => Math.ceil(Number(((c.yearsWhenCut - 1) * 0.2 * c.salaryWhenCut).toFixed(4))) < (DEAD_MONEY_MINIMUMS[c.yearsWhenCut] ?? 0);
 
-interface DeadMoneyData {
-  targetYear: string;
-  newYear: string;
-  franchises: FranchiseData[];
-  allCuts: CutRow[];
-}
-
-// Dead money minimum thresholds from bylaws (years when cut -> minimum dead money)
-const DEAD_MONEY_MINIMUMS: Record<number, number> = { 2: 2, 3: 5, 4: 10, 5: 20 };
-
-function yearsLabel(y: number) {
-  if (y <= 1) return '1 yr';
-  return `${y} yrs`;
-}
-
-/** Penalties are fractional, so summing them accumulates float noise
- *  (0.2 + 1.2 → 1.4000000000000001). Round for display only. */
-function money(n: number): string {
-  return String(Math.round(n * 100) / 100);
-}
-
-function formatCutDate(iso: string) {
-  if (!iso) return '—';
+function cutDate(iso: string) {
   const d = new Date(iso);
-  return isNaN(d.getTime()) ? '—' : d.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric', year: 'numeric' });
+  return !iso || isNaN(d.getTime()) ? '-' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-function formatCutTime(iso: string) {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-}
+export default function KDLDeadMoneyPage() {
+  const { data, error, isLoading, refreshing, refresh } = useApi<DeadMoneyData>('/api/kdl-dead-money');
+  const [query, setQuery] = useState('');
+  const [team, setTeam] = useState(ALL);
+  const [sort, setSort] = useState<keyof typeof SORTS>('dead');
+  const [open, setOpen] = useState<Record<string, boolean>>({});
 
-function deadMoneyColor(amount: number) {
-  if (amount === 0) return 'text-zinc-600';
-  if (amount >= 20) return 'text-rose-400';
-  if (amount >= 10) return 'text-orange-400';
-  if (amount >= 5) return 'text-amber-400';
-  return 'text-yellow-400';
-}
+  const q = query.trim().toLowerCase();
+  const shown = useMemo(() => {
+    const flip = (s: string) => s.replace(/^([^,]+), (\S+)/, '$2 $1');
+    return (data?.franchises ?? [])
+      .filter((f) => team === ALL || f.name === team)
+      .map((f) => ({
+        ...f,
+        cuts: q && !f.name.toLowerCase().includes(q)
+          ? f.cuts.filter((c) => [c.playerCut, flip(c.playerCut)].some((v) => v.toLowerCase().includes(q)))
+          : f.cuts,
+      }))
+      .filter((f) => f.cuts.length > 0)
+      .sort(SORTS[sort]);
+  }, [data, q, team, sort]);
 
-export default function KDLDeadMoney() {
-  const [data, setData] = useState<DeadMoneyData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedFranchise, setSelectedFranchise] = useState('all');
-  const [sortField, setSortField] = useState<'name' | 'deadMoney' | 'penalty'>('deadMoney');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
-  const [expandedFranchises, setExpandedFranchises] = useState<Set<string>>(new Set());
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const res = await fetch('/api/kdl-dead-money');
-        if (!res.ok) {
-          const errText = await res.text();
-          throw new Error(`Server Error ${res.status}: ${errText}`);
-        }
-        const json = await res.json();
-        setData(json);
-        // Auto-expand franchises that have dead money
-        const withDeadMoney = new Set<string>(
-          json.franchises.filter((f: FranchiseData) => f.totalDeadMoney > 0).map((f: FranchiseData) => f.name)
-        );
-        setExpandedFranchises(withDeadMoney);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
-
-  const franchises = useMemo(() => {
-    if (!data) return [];
-    let result = [...data.franchises];
-
-    // Filter by search
-    if (searchTerm) {
-      result = result
-        .map(f => ({
-          ...f,
-          cuts: f.cuts.filter(c =>
-            c.playerCut.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            f.name.toLowerCase().includes(searchTerm.toLowerCase())
-          ),
-        }))
-        .filter(f => f.cuts.length > 0);
-    }
-
-    // Filter by selected franchise
-    if (selectedFranchise !== 'all') {
-      result = result.filter(f => f.name === selectedFranchise);
-    }
-
-    // Sort
-    result.sort((a, b) => {
-      let cmp = 0;
-      if (sortField === 'name') cmp = a.name.localeCompare(b.name);
-      else if (sortField === 'deadMoney') cmp = a.totalDeadMoney - b.totalDeadMoney;
-      else if (sortField === 'penalty') cmp = a.totalInSeasonPenalty - b.totalInSeasonPenalty;
-      return sortDir === 'desc' ? -cmp : cmp;
-    });
-
-    return result;
-  }, [data, searchTerm, selectedFranchise, sortField, sortDir]);
-
-  const leagueTotals = useMemo(() => {
-    if (!data) return { totalDeadMoney: 0, totalPenalty: 0, totalCuts: 0, franchisesAffected: 0 };
-    return {
-      totalDeadMoney: data.franchises.reduce((s, f) => s + f.totalDeadMoney, 0),
-      totalPenalty: data.franchises.reduce((s, f) => s + f.totalInSeasonPenalty, 0),
-      totalCuts: data.allCuts.length,
-      franchisesAffected: data.franchises.filter(f => f.totalDeadMoney > 0).length,
-    };
-  }, [data]);
-
-  function toggleSort(field: typeof sortField) {
-    if (sortField === field) {
-      setSortDir(d => d === 'desc' ? 'asc' : 'desc');
-    } else {
-      setSortField(field);
-      setSortDir('desc');
-    }
-  }
-
-  function toggleExpand(name: string) {
-    setExpandedFranchises(prev => {
-      const next = new Set(prev);
-      next.has(name) ? next.delete(name) : next.add(name);
-      return next;
-    });
-  }
-
-  if (isLoading) {
+  if (!data)
     return (
-      <div className="min-h-screen cyber-bg flex items-center justify-center">
-        <div className="text-center">
-          <Skull size={48} className="text-[#a95ef5] mx-auto mb-4 animate-pulse" />
-          <div className="text-[#a95ef5] font-mono animate-pulse text-xl">LOADING DEAD MONEY DATA...</div>
-        </div>
-      </div>
+      <PageShell>
+        <LeagueTitle code="kdl" title="KDL Dead Money" />
+        {isLoading ? <LoadingTable message="Pulling every cut from MFL&hellip;" /> : <LoadFailed what="The dead money" error={error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
     );
-  }
 
-  if (error || !data) {
-    return (
-      <div className="min-h-screen cyber-bg flex items-center justify-center">
-        <div className="text-center text-rose-500">
-          <AlertCircle size={48} className="mx-auto mb-4" />
-          <p className="font-mono">{error || 'No data available'}</p>
-        </div>
-      </div>
-    );
-  }
-
-  const SortIcon = ({ field }: { field: typeof sortField }) => {
-    if (sortField !== field) return <ChevronDown size={12} className="text-zinc-600 inline ml-1" />;
-    return sortDir === 'desc'
-      ? <ChevronDown size={12} className="text-[#a95ef5] inline ml-1" />
-      : <ChevronUp size={12} className="text-[#a95ef5] inline ml-1" />;
-  };
+  const total = (k: 'totalDeadMoney' | 'totalInSeasonPenalty') => data.franchises.reduce((n, f) => n + f[k], 0);
+  const narrowed = !!q || team !== ALL;
+  const isOpen = (name: string) => open[name] ?? narrowed; // a search or one team opens by itself
+  const allOpen = shown.every((f) => isOpen(f.name));
 
   return (
-    <div className="min-h-screen league-kdl" style={{ background: 'var(--bg-base)' }}>
-      <ToolHeader code="KDL" kicker="KDL · COMMISSIONER TOOL" title={`${data.newYear} Dead Money Tracker`} backHref="/kdl" backLabel="KDL Hub" />
-
-      <p className="max-w-7xl mx-auto px-6 pt-6 text-xs font-mono uppercase" style={{ color: 'var(--kff-ink-mute)' }}>
-        Players cut during {data.targetYear} season · cap penalties charged in {data.newYear}
+    <PageShell>
+      <LeagueTitle code="kdl" title={`${data.newYear} KDL Dead Money`} />
+      <RefreshFailed error={error} what="this is the last list that loaded" />
+      <p className="mt-5 max-w-[56ch] text-pretty text-text-secondary">
+        What players cut in {data.targetYear} cost each team at the start of {data.newYear}, on top of the penalty charged when they were cut.
       </p>
+      <div className="mt-5">
+        <Figures items={[
+          { label: `${data.newYear} dead money`, value: dollars(total('totalDeadMoney')) },
+          { label: `${data.targetYear} penalties`, value: dollars(total('totalInSeasonPenalty')) },
+          { label: 'Players cut', value: data.allCuts.length },
+          { label: 'Teams with dead money', value: data.franchises.filter((f) => f.totalDeadMoney > 0).length },
+        ]} />
+      </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-6 py-8">
-
-        {/* League Summary Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <div className="cyber-card border-[#8a2be2]/20 p-4 text-center">
-            <div className="text-[10px] uppercase text-zinc-500 font-bold mb-1">Total {data.newYear} Dead Money</div>
-            <div className="text-2xl font-mono font-black text-rose-400">${leagueTotals.totalDeadMoney}</div>
-          </div>
-          <div className="cyber-card border-[#8a2be2]/20 p-4 text-center">
-            <div className="text-[10px] uppercase text-zinc-500 font-bold mb-1">{data.targetYear} In-Season Penalties</div>
-            <div className="text-2xl font-mono font-black text-[#a95ef5]">${money(leagueTotals.totalPenalty)}</div>
-          </div>
-          <div className="cyber-card border-[#8a2be2]/20 p-4 text-center">
-            <div className="text-[10px] uppercase text-zinc-500 font-bold mb-1">Total Players Cut</div>
-            <div className="text-2xl font-mono font-black text-zinc-300">{leagueTotals.totalCuts}</div>
-          </div>
-          <div className="cyber-card border-[#8a2be2]/20 p-4 text-center">
-            <div className="text-[10px] uppercase text-zinc-500 font-bold mb-1">Franchises w/ Dead Money</div>
-            <div className="text-2xl font-mono font-black text-amber-400">{leagueTotals.franchisesAffected}</div>
-          </div>
+      <div className="mt-6 grid grid-cols-2 items-end gap-3 lg:flex lg:gap-4">
+        <div className="lg:w-64">
+          <SelectField id="team" label="Team" value={team} onChange={setTeam}>
+            <option value={ALL}>All teams</option>
+            {data.franchises.map((f) => <option key={f.name} value={f.name}>{f.name.trim()}</option>)}
+          </SelectField>
         </div>
-
-        {/* Controls */}
-        <div className="flex gap-4 mb-6 flex-wrap items-center">
-          <div className="relative flex-1 min-w-[260px]">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-            <input
-              type="text"
-              placeholder="Search player or franchise..."
-              className="w-full bg-zinc-900 border border-zinc-800 rounded-lg py-3 pl-10 pr-4 text-zinc-100 focus:border-[#8a2be2] outline-none font-mono text-sm"
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <select
-            className="bg-zinc-900 border border-zinc-800 rounded-lg px-4 py-3 text-zinc-100 focus:border-[#8a2be2] outline-none font-mono text-sm"
-            value={selectedFranchise}
-            onChange={e => setSelectedFranchise(e.target.value)}
-          >
-            <option value="all">ALL FRANCHISES</option>
-            {data.franchises.map(f => (
-              <option key={f.name} value={f.name}>{f.name}</option>
-            ))}
-          </select>
-          {/* Sort buttons */}
-          <div className="flex gap-2">
-            <button
-              onClick={() => toggleSort('deadMoney')}
-              className={`px-3 py-2 rounded-lg text-xs font-mono font-bold border transition-colors ${
-                sortField === 'deadMoney'
-                  ? 'bg-[#8a2be2]/20 border-[#8a2be2]/50 text-[#a95ef5]'
-                  : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
-              }`}
-            >
-              DEAD MONEY <SortIcon field="deadMoney" />
-            </button>
-            <button
-              onClick={() => toggleSort('penalty')}
-              className={`px-3 py-2 rounded-lg text-xs font-mono font-bold border transition-colors ${
-                sortField === 'penalty'
-                  ? 'bg-[#8a2be2]/20 border-[#8a2be2]/50 text-[#a95ef5]'
-                  : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
-              }`}
-            >
-              IN-SEASON <SortIcon field="penalty" />
-            </button>
-            <button
-              onClick={() => toggleSort('name')}
-              className={`px-3 py-2 rounded-lg text-xs font-mono font-bold border transition-colors ${
-                sortField === 'name'
-                  ? 'bg-[#8a2be2]/20 border-[#8a2be2]/50 text-[#a95ef5]'
-                  : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
-              }`}
-            >
-              A–Z <SortIcon field="name" />
-            </button>
-          </div>
+        <div className="lg:w-56">
+          <SelectField id="sort" label="Sort by" value={sort} onChange={(v) => setSort(v as keyof typeof SORTS)}>
+            <option value="dead">Dead money</option>
+            <option value="penalty">{data.targetYear} penalties</option>
+            <option value="name">Team name</option>
+          </SelectField>
         </div>
+        <div className="col-span-2 lg:w-60"><SearchField id="player" label="Player or team" placeholder="Find a cut player" value={query} onChange={setQuery} /></div>
+        <div className="col-span-2 flex gap-2 lg:ml-auto">
+          <RefreshButton refreshing={refreshing} onClick={refresh} />
+          <Button variant="outline" disabled={shown.length === 0} onClick={() => setOpen(Object.fromEntries(data.franchises.map((f) => [f.name, !allOpen])))}>{allOpen ? 'Hide cuts' : 'Show all cuts'}</Button>
+        </div>
+      </div>
 
-        {/* No results */}
-        {franchises.length === 0 && (
-          <div className="text-center text-zinc-500 font-mono py-16">
-            {data.allCuts.length === 0
-              ? `No players have been cut with dead money implications yet in ${data.targetYear}.`
-              : 'No results match your search.'}
+      {shown.length === 0 ? (
+        <div className="mt-6 border-2 border-input p-6">
+          <p className="font-bold">{data.allCuts.length === 0 ? `Nobody has been cut in ${data.targetYear}.` : 'No cuts match.'}</p>
+          <p className="mt-1 text-text-secondary">{data.allCuts.length === 0 ? 'Enjoy it while it lasts.' : 'Check the spelling, or show every team.'}</p>
+          {data.allCuts.length > 0 && <Button variant="outline" className="mt-4" onClick={() => { setQuery(''); setTeam(ALL); }}>Show all teams</Button>}
+        </div>
+      ) : (
+        <div className="mt-6 border-2 border-input">
+          <div aria-hidden className="grid grid-cols-[1fr_auto_1.25rem] gap-3 bg-table-head px-3 py-2.5 text-[0.9375rem] font-bold text-table-head-foreground md:grid-cols-[1fr_10rem_10rem_1.25rem] md:px-4">
+            <span>Team</span><span className="hidden text-right md:block">{data.targetYear} penalties</span><span className="text-right">{data.newYear} dead money</span><span />
           </div>
-        )}
-
-        {/* Franchise Cards */}
-        <div className="space-y-4">
-          {franchises.map(franchise => {
-            const isExpanded = expandedFranchises.has(franchise.name);
-            const hasDeadMoney = franchise.totalDeadMoney > 0;
-            // Recalculate totals from filtered cuts if search is active
-            const filteredDeadMoney = franchise.cuts.reduce((s, c) => s + c.deadMoney, 0);
-            const filteredPenalty = franchise.cuts.reduce((s, c) => s + c.salaryCapPenalty, 0);
-
+          {shown.map((f, n) => {
+            const on = isOpen(f.name);
+            const id = `cuts-${n}`;
+            const dead = sum(f.cuts, 'deadMoney');
+            const penalty = sum(f.cuts, 'salaryCapPenalty');
             return (
-              <div
-                key={franchise.name}
-                className={`cyber-card border-[#8a2be2]/20 overflow-hidden ${!hasDeadMoney ? 'opacity-60' : ''}`}
-              >
-                {/* Franchise header row — clickable to expand */}
-                <button
-                  onClick={() => toggleExpand(franchise.name)}
-                  className="w-full text-left p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#8a2be2]/5 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    {isExpanded
-                      ? <ChevronUp size={16} className="text-[#a95ef5] shrink-0" />
-                      : <ChevronDown size={16} className="text-zinc-500 shrink-0" />}
-                    <div>
-                      <h2 className="text-lg font-bold text-white">{franchise.name}</h2>
-                      <p className="text-xs text-zinc-500 font-mono">
-                        {franchise.cuts.length} cut{franchise.cuts.length !== 1 ? 's' : ''} · {data.targetYear} season
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex gap-4 md:gap-6 flex-wrap">
-                    <div className="text-center">
-                      <div className="text-[10px] uppercase text-zinc-500 font-bold mb-0.5">{data.targetYear} Penalty</div>
-                      <div className="font-mono font-bold text-[#a95ef5] text-lg">${money(filteredPenalty)}</div>
-                    </div>
-                    <div className="text-center">
-                      <div className="text-[10px] uppercase text-zinc-500 font-bold mb-0.5">{data.newYear} Dead Money</div>
-                      <div className={`font-mono font-black text-xl ${hasDeadMoney ? 'text-rose-400' : 'text-zinc-600'}`}>
-                        ${filteredDeadMoney}
-                      </div>
-                    </div>
-                  </div>
-                </button>
-
-                {/* Expanded cut detail table */}
-                {isExpanded && franchise.cuts.length > 0 && (
-                  <div className="border-t border-zinc-800/60 overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-zinc-950/60 text-xs text-zinc-500 uppercase font-bold tracking-wider">
-                          <th className="px-5 py-3">Player Cut</th>
-                          <th className="px-5 py-3 text-center">Salary</th>
-                          <th className="px-5 py-3 text-center">Yrs Remaining</th>
-                          <th className="px-5 py-3 text-center">{data.targetYear} Penalty</th>
-                          <th className="px-5 py-3 text-center">{data.newYear} Dead Money</th>
-                          <th className="px-5 py-3 text-right">Date Cut</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-800/40">
-                        {franchise.cuts.map((cut, i) => (
-                          <tr key={i} className="hover:bg-[#8a2be2]/5 transition-colors">
-                            <td className="px-5 py-3">
-                              <div className="font-bold text-zinc-200">{cut.playerCut}</div>
-                            </td>
-                            <td className="px-5 py-3 text-center font-mono text-[#a95ef5]">
-                              ${cut.salaryWhenCut}
-                            </td>
-                            <td className="px-5 py-3 text-center">
-                              <span className={`font-mono font-bold text-sm px-2 py-0.5 rounded ${
-                                cut.yearsWhenCut >= 4 ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
-                                : cut.yearsWhenCut === 3 ? 'bg-orange-500/10 text-orange-400 border border-orange-500/20'
-                                : cut.yearsWhenCut === 2 ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
-                                : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
-                              }`}>
-                                {yearsLabel(cut.yearsWhenCut)}
-                              </span>
-                            </td>
-                            <td className="px-5 py-3 text-center font-mono text-[#a95ef5]">
-                              ${cut.salaryCapPenalty}
-                            </td>
-                            <td className="px-5 py-3 text-center">
-                              {cut.deadMoney > 0 ? (
-                                <div className="inline-flex flex-col items-center">
-                                  <span className={`font-mono font-black text-lg ${deadMoneyColor(cut.deadMoney)}`}>
-                                    ${cut.deadMoney}
-                                  </span>
-                                  {/* Show if minimum was applied */}
-                                  {DEAD_MONEY_MINIMUMS[cut.yearsWhenCut] !== undefined &&
-                                    cut.deadMoney === DEAD_MONEY_MINIMUMS[cut.yearsWhenCut] && (
-                                    <span className="text-[9px] text-zinc-600 font-mono uppercase tracking-wide">
-                                      min applied
-                                    </span>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="text-zinc-600 font-mono">—</span>
-                              )}
-                            </td>
-                            <td className="px-5 py-3 text-right text-zinc-500 font-mono text-xs">
-                              <div>{formatCutDate(cut.cutAt)}</div>
-                              <div className="text-zinc-600">{formatCutTime(cut.cutAt)}</div>
-                            </td>
-                          </tr>
+              <section key={f.name} aria-label={f.name} className={n ? 'border-t-2 border-input' : ''}>
+                <h2 className="font-sans text-base">
+                  <button
+                    type="button"
+                    aria-expanded={on}
+                    aria-controls={id}
+                    onClick={() => setOpen((o) => ({ ...o, [f.name]: !on }))}
+                    className="grid min-h-14 w-full cursor-pointer grid-cols-[1fr_auto_1.25rem] items-center gap-3 px-3 py-2 text-left transition-colors duration-150 hover:bg-surface-raised focus-visible:-outline-offset-2 md:grid-cols-[1fr_10rem_10rem_1.25rem] md:px-4"
+                  >
+                    <span className="min-w-0">
+                      <span className="block break-words text-lg font-bold leading-snug">{f.name}</span>
+                      <span className="num block text-[0.9375rem] font-normal text-text-secondary">{cutsLabel(f.cuts.length)}<span className="md:hidden">, {dollars(penalty)} in {data.targetYear}</span></span>
+                    </span>
+                    <span className="num hidden text-right font-normal text-text-secondary md:block"><span className="sr-only">{data.targetYear} penalties </span>{dollars(penalty)}</span>
+                    <span className="num text-right text-xl font-bold"><span className="sr-only">{data.newYear} dead money </span>{dollars(dead)}</span>
+                    <ChevronDown size={20} aria-hidden className={`text-link transition-transform duration-150 motion-reduce:transition-none ${on ? 'rotate-180' : ''}`} />
+                  </button>
+                </h2>
+                <div id={id} hidden={!on}>
+                  {on && (
+                    <>
+                      <ul className="border-t border-border bg-card lg:hidden">
+                        {f.cuts.map((c, i) => (
+                          <li key={`${c.timestamp}-${c.playerCut}`} className={`grid grid-cols-[1fr_auto] gap-x-3 px-3 py-2.5 ${i ? 'border-t border-border' : ''}`}>
+                            <span className="min-w-0 break-words font-semibold">{c.playerCut}</span>
+                            <span className="num text-right font-bold">{c.deadMoney ? dollars(c.deadMoney) : '$0'}</span>
+                            <span className="num col-span-2 text-[0.9375rem] text-text-secondary">
+                              {dollars(c.salaryWhenCut)}, {c.yearsWhenCut} {c.yearsWhenCut === 1 ? 'year' : 'years'} left, cut {cutDate(c.cutAt)}
+                            </span>
+                            <span className="num col-span-2 text-[0.875rem] text-muted-foreground">{dollars(c.salaryCapPenalty)} {data.targetYear} penalty{minimumApplied(c) && ', bylaw minimum applied'}</span>
+                          </li>
                         ))}
-                      </tbody>
-                      {/* Totals footer row */}
-                      <tfoot>
-                        <tr className="bg-zinc-950/40 border-t border-zinc-700/40">
-                          <td className="px-5 py-3 text-xs text-zinc-500 font-mono uppercase font-bold">
-                            Franchise Total
-                          </td>
-                          <td />
-                          <td />
-                          <td className="px-5 py-3 text-center font-mono font-bold text-[#a95ef5]">
-                            ${money(filteredPenalty)}
-                          </td>
-                          <td className="px-5 py-3 text-center font-mono font-black text-rose-400 text-lg">
-                            ${filteredDeadMoney}
-                          </td>
-                          <td />
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                )}
-              </div>
+                      </ul>
+                      <table className="hidden w-full border-collapse border-t border-border bg-card lg:table">
+                        <thead>
+                          <tr className="text-text-secondary">
+                            <th scope="col" className={`${th} text-left`}>Player</th>
+                            <th scope="col" className={`${th} text-left`}>Cut</th>
+                            <th scope="col" className={`${th} text-right`}>Salary</th>
+                            <th scope="col" className={`${th} text-right`}>Years left</th>
+                            <th scope="col" className={`${th} text-right`}>{data.targetYear} penalty</th>
+                            <th scope="col" className={`${th} text-right`}>{data.newYear} dead money</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {f.cuts.map((c) => (
+                            <tr key={`${c.timestamp}-${c.playerCut}`} className="border-t border-border">
+                              <th scope="row" className={`${tdWrap} text-left font-semibold`}>{c.playerCut}</th>
+                              <td className={`${td} text-text-secondary`}>{cutDate(c.cutAt)}</td>
+                              <td className={`${td} num text-right`}>{dollars(c.salaryWhenCut)}</td>
+                              <td className={`${td} num text-right`}>{c.yearsWhenCut}</td>
+                              <td className={`${td} num text-right text-text-secondary`}>{dollars(c.salaryCapPenalty)}</td>
+                              <td className={`${td} num text-right font-bold`}>{minimumApplied(c) && <span className="mr-2 text-[0.875rem] font-normal text-muted-foreground">minimum</span>}{dollars(c.deadMoney)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </>
+                  )}
+                </div>
+              </section>
             );
           })}
         </div>
+      )}
 
-        {/* Bylaw reference card */}
-        <div className="mt-8 cyber-card border-[#8a2be2]/10 p-5">
-          <h3 className="text-xs font-bold text-zinc-500 uppercase font-mono mb-3">Dead Money Formula (KDL Bylaws)</h3>
-          <div className="grid sm:grid-cols-2 gap-4 text-sm text-zinc-400">
-            <div>
-              <p className="mb-2">
-                <span className="text-[#a95ef5] font-mono font-bold">Formula: </span>
-                ceil( (YearsWhenCut − 1) × 20% × Salary )
-              </p>
-              <p className="text-xs text-zinc-600">
-                Charged at the start of the {data.newYear} season. In-season penalties are separate and charged immediately when the player is cut.
-              </p>
-            </div>
-            <div>
-              <p className="text-xs text-zinc-500 font-mono uppercase font-bold mb-1">Minimums</p>
-              <div className="grid grid-cols-2 gap-1 text-xs font-mono">
-                {Object.entries(DEAD_MONEY_MINIMUMS).map(([yrs, min]) => (
-                  <div key={yrs} className="flex justify-between bg-zinc-900/50 px-2 py-1 rounded">
-                    <span className="text-zinc-400">{yrs} yrs remaining</span>
-                    <span className="text-amber-400 font-bold">${min} min</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-      </div>
-    </div>
+      <section className="mt-12">
+        <h2 className="heading-3 border-b-[3px] border-divider pb-2">How it works</h2>
+        <ul className="mt-5 grid max-w-[56ch] list-disc gap-2.5 text-pretty pl-5 text-text-secondary marker:text-selected-mark">
+          <li>Dead money is 20% of the player&apos;s salary for each year left after this one, rounded up to the next dollar (Article XIX).</li>
+          <li>There&apos;s a minimum: {Object.entries(DEAD_MONEY_MINIMUMS).map(([y, m]) => `$${m} with ${y} years left`).join(', ')}.</li>
+          <li>Players cut in the last year of a contract leave no dead money.</li>
+          <li>The {data.targetYear} penalty is separate and is charged the moment a player is cut.</li>
+        </ul>
+      </section>
+    </PageShell>
   );
 }

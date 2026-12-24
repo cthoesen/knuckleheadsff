@@ -90,7 +90,8 @@ two on one page. The MFL skins in `public/css/` are separate and not covered her
   sideways scrolling.
 - On phones the data comes before the explanation.
 - Per-league data pages build on `app/components/gp/LeaguePage.tsx`: title, facts, loading, error, refresh and
-  Copy for Excel.
+  Copy for Excel. Tools use the same parts and get `DarkLayout` from their `layout.tsx`. KDL caps, tag and dead
+  money rules are in `lib/kdl.ts`.
 - Every restyled page ends with `SiteFooter`. League names, tools and MFL links come from `lib/leagues.ts`; add
   a new tool there and it shows on the homepage and the league's hub.
 

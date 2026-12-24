@@ -1,18 +1,17 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
-import Link from 'next/link';
-import { Search, TrendingUp, Info } from 'lucide-react';
-import { ToolHeader } from '../components/kff/ToolHeader';
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, Clock } from 'lucide-react';
+import {
+  Figures, LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed, SearchField, SelectField,
+  ToggleChip, td, tdWrap, th, useApi,
+} from '../components/gp/LeaguePage';
+import { Button } from '../components/ui/button';
+import { SALARY_CAP, TagPlayer, YEARS_CAP, dollars, positionGroup, tagCosts, tagGroups } from '../../lib/kdl';
 import { FRANCHISE_ALIASES } from './franchise-aliases';
 
-interface TagPlayer {
-  Player: string;
-  Position: string;
-  Salary: string;
-}
-
 interface KDLPlayer {
+  id: string;
   name: string;
   nflTeam: string;
   position: string;
@@ -20,431 +19,245 @@ interface KDLPlayer {
   salary: number;
   contractYear: number;
   contractStatus: string;
-  contractInfo: string;
+  acquired: string; // rookie pick, "4.05"
   isTaxi: boolean;
+  isIR: boolean;
 }
 
-interface TagValues {
-  [position: string]: {
-    franchise: number;
-    restricted: number;
-  }
+type Decision = 'franchise' | 'restricted' | 'drop' | '';
+
+interface PlannedPlayer extends KDLPlayer {
+  key: string;
+  nextYears: number;
+  expiring: boolean;
+  /** Expiring and not on the taxi squad, so the owner has a call to make. */
+  canDecide: boolean;
+  franchiseCost: number;
+  restrictedCost: number;
 }
 
-type TagDecision = 'franchise' | 'restricted' | 'drop' | '';
+const ALL = 'all';
+const link = 'font-semibold text-link underline underline-offset-4 hover:text-link-hover';
 
-function getPositionGroup(pos: string) {
-  if (pos === 'DT' || pos === 'DE') return 'DL';
-  if (pos === 'CB' || pos === 'S') return 'DB';
-  return pos;
+/** Dead money by lower-case team name, with last season's names mapped to this season's. */
+function deadMoneyMap(franchises: { name: string; totalDeadMoney: number }[]) {
+  const alias = Object.fromEntries(Object.entries(FRANCHISE_ALIASES).map(([a, b]) => [a.toLowerCase(), b.toLowerCase()]));
+  return Object.fromEntries(franchises.map((f) => [alias[f.name.toLowerCase()] ?? f.name.toLowerCase(), f.totalDeadMoney]));
 }
 
-function calculateTagBaselines(tagPlayers: TagPlayer[]): TagValues {
-  const groups = ['QB', 'RB', 'WR', 'TE', 'PK', 'LB', 'DL', 'DB'];
-  const baselines: TagValues = {};
-  const salaryMap: Record<string, number[]> = {};
-  groups.forEach(g => salaryMap[g] = []);
-
-  tagPlayers.forEach(p => {
-    const group = getPositionGroup(p.Position || 'UNK');
-    if (salaryMap[group]) salaryMap[group].push(parseFloat(p.Salary) || 0);
+/**
+ * Next season's books for one team. IR players' years count here even though
+ * they don't in season: they come off IR before the next auction (Article X).
+ */
+function teamBooks(players: PlannedPlayer[], deadMoney: number, decisions: Record<string, Decision>) {
+  const counted = players.filter((p) => !p.isTaxi);
+  const salary = counted.reduce((n, p) => n + p.salary, 0) + deadMoney;
+  const years = counted.reduce((n, p) => n + p.nextYears, 0);
+  let planned = salary;
+  let decided = 0;
+  let franchiseTags = 0;
+  counted.filter((p) => p.canDecide).forEach((p) => {
+    const d = decisions[p.key];
+    if (!d) return;
+    decided++;
+    if (d === 'franchise') franchiseTags++;
+    planned += (d === 'franchise' ? p.franchiseCost : d === 'restricted' ? p.restrictedCost : 0) - p.salary;
   });
-
-  groups.forEach(group => {
-    const salaries = salaryMap[group].sort((a, b) => b - a);
-    const top5  = salaries.slice(0, 5);
-    const top10 = salaries.slice(0, 10);
-    baselines[group] = {
-      franchise:  top5.length  ? top5.reduce((a, b)  => a + b, 0) / top5.length  : 0,
-      restricted: top10.length ? top10.reduce((a, b) => a + b, 0) / top10.length : 0,
-    };
-  });
-
-  return baselines;
+  return { salary, years, planned, decided, franchiseTags, toDecide: counted.filter((p) => p.canDecide).length };
 }
 
-function calculatePlayerStatus(player: KDLPlayer, tagBaselines: TagValues) {
-  const salary        = player.salary || 0;
-  const currentYears  = player.contractYear || 0;
-  const projectedYears = Math.max(0, currentYears - 1);
-
-  const group    = getPositionGroup(player.position || 'UNK');
-  const baseline = tagBaselines[group] || { franchise: 0, restricted: 0 };
-
-  return {
-    salary,
-    currentYears,
-    projectedYears,
-    positionGroup:   group,
-    franchiseCost:   Math.round(Math.max(baseline.franchise,  salary * 1.2)),
-    restrictedCost:  Math.round(Math.max(baseline.restricted, salary * 1.1)),
-    isExpiring:      projectedYears === 0,
-    isTaxi:          player.isTaxi,
-  };
-}
-
-export default function KDLContractApp() {
-  const [players,         setPlayers]         = useState<KDLPlayer[]>([]);
-  const [tagBaselines,    setTagBaselines]    = useState<TagValues>({});
-  const [deadMoneyByTeam, setDeadMoneyByTeam] = useState<Record<string, number>>({});
-  const [isLoading,       setIsLoading]       = useState(true);
-  const [error,           setError]           = useState<string | null>(null);
-  const [searchTerm,      setSearchTerm]      = useState('');
-  const [selectedTeam,    setSelectedTeam]    = useState('all');
-  const [tagDecisions,    setTagDecisions]    = useState<Record<string, TagDecision>>({});
-  // The planner looks ahead: during the 2026 season it plans the 2027 roster.
-  // Derived from the API's season so it rolls forward with SEASON_YEAR.
-  const [planYear,        setPlanYear]        = useState<number | null>(null);
-  // Season the tag snapshot was taken in (from api/kdl-tag-data). Until the
-  // current season's Week 12 snapshot is imported, the page says the costs are
-  // carried over from the prior season.
-  const [tagDataSeason,   setTagDataSeason]   = useState<number | null>(null);
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const [leagueRes, tagRes, deadMoneyRes] = await Promise.all([
-          fetch('/api/kdl-league-data'),
-          fetch('/api/kdl-tag-data'),
-          fetch('/api/kdl-dead-money'),
-        ]);
-        if (!leagueRes.ok) throw new Error('Failed to fetch KDL data');
-        if (!tagRes.ok)    throw new Error('Failed to fetch tag baseline data');
-
-        const leagueJson            = await leagueRes.json();
-        if (leagueJson.error) throw new Error(leagueJson.error);
-        const data:    KDLPlayer[]  = leagueJson.players ?? [];
-        const tagJson: { season: number; players: TagPlayer[] } = await tagRes.json();
-        setTagBaselines(calculateTagBaselines(tagJson.players ?? []));
-        setTagDataSeason(tagJson.season ?? null);
-        setPlayers(data);
-        const season = Number(leagueJson.season);
-        if (season) setPlanYear(season + 1);
-
-        // Build a case-insensitive map of franchise name → total dead money.
-        // FRANCHISE_ALIASES remaps prior-season names to current-season names
-        // for teams that changed ownership or renamed between seasons.
-        if (deadMoneyRes.ok) {
-          const dmData = await deadMoneyRes.json();
-          const aliasMap: Record<string, string> = {};
-          Object.entries(FRANCHISE_ALIASES).forEach(([oldName, newName]) => {
-            aliasMap[oldName.toLowerCase()] = newName.toLowerCase();
-          });
-
-          const map: Record<string, number> = {};
-          (dmData.franchises ?? []).forEach((f: any) => {
-            const key = aliasMap[f.name.toLowerCase()] ?? f.name.toLowerCase();
-            map[key] = f.totalDeadMoney;
-          });
-          setDeadMoneyByTeam(map);
-        }
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
-
-  const setDecision = (playerKey: string, value: TagDecision) =>
-    setTagDecisions(prev => ({ ...prev, [playerKey]: value }));
+export default function KDLContractPage() {
+  const league = useApi<{ season: string; players: KDLPlayer[] }>('/api/kdl-league-data');
+  const tags = useApi<{ season: number; players: TagPlayer[] }>('/api/kdl-tag-data');
+  const dead = useApi<{ franchises: { name: string; totalDeadMoney: number }[] }>('/api/kdl-dead-money');
+  const [query, setQuery] = useState('');
+  const [team, setTeam] = useState(ALL);
+  const [expiringOnly, setExpiringOnly] = useState(false);
+  const [decisions, setDecisions] = useState<Record<string, Decision>>({});
 
   const teams = useMemo(() => {
-    const teamMap = new Map();
-    players.forEach(player => {
-      if (!teamMap.has(player.franchise))
-        teamMap.set(player.franchise, { name: player.franchise, players: [] });
-      teamMap.get(player.franchise).players.push({
-        ...player,
-        status: calculatePlayerStatus(player, tagBaselines),
+    const groups = Object.fromEntries(tagGroups(tags.data?.players ?? []).map((g) => [g.code, g]));
+    const map = new Map<string, PlannedPlayer[]>();
+    (league.data?.players ?? []).forEach((p) => {
+      const nextYears = Math.max(0, (p.contractYear || 0) - 1);
+      const cost = tagCosts(groups[positionGroup(p.position)], p.salary || 0);
+      if (!map.has(p.franchise)) map.set(p.franchise, []);
+      map.get(p.franchise)!.push({
+        ...p, key: `${p.franchise}-${p.id}`, nextYears, expiring: nextYears === 0, canDecide: nextYears === 0 && !p.isTaxi,
+        franchiseCost: cost.franchise, restrictedCost: cost.restricted,
       });
     });
-    return Array.from(teamMap.values());
-  }, [players, tagBaselines]);
+    return [...map.entries()].map(([name, players]) => ({ name, players }));
+  }, [league.data, tags.data]);
+  const deadMoney = useMemo(() => deadMoneyMap(dead.data?.franchises ?? []), [dead.data]);
 
-  const filteredTeams = useMemo(() => {
-    let result = teams;
-    if (selectedTeam !== 'all') result = result.filter(t => t.name === selectedTeam);
-    if (searchTerm) {
-      result = result
-        .map(t => ({ ...t, players: t.players.filter((p: any) => p.name.toLowerCase().includes(searchTerm.toLowerCase())) }))
-        .filter(t => t.players.length > 0);
-    }
-    return result;
-  }, [teams, selectedTeam, searchTerm]);
+  const loading = league.isLoading || tags.isLoading || dead.isLoading;
+  const refreshing = league.refreshing || tags.refreshing || dead.refreshing;
+  const refresh = () => { league.refresh(); tags.refresh(); dead.refresh(); };
 
-  const getTeamStats = (players: any[], deadMoney: number = 0) => {
-    const SALARY_CAP = 1000;
-    const YEARS_CAP  = 65;
-    const active = players.filter(p => !p.status.isTaxi);
+  if (loading || !league.data || !tags.data)
+    return (
+      <PageShell>
+        <LeagueTitle code="kdl" title="KDL Season Planner" />
+        {loading ? <LoadingTable message="Pulling every contract from MFL&hellip;" /> : <LoadFailed what="The contracts" error={league.error ?? tags.error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
+    );
 
-    const totalSalary = active.reduce((sum, p) => sum + p.status.salary, 0) + deadMoney;
-    const totalYears  = active.reduce((sum, p) => sum + p.status.projectedYears, 0);
-
-    // Projected salary: replace expiring players' salary with their tag cost (or 0 if dropped)
-    let projectedSalary = totalSalary;
-    let hasDecisions    = false;
-    active.forEach(p => {
-      if (p.status.projectedYears === 0) {
-        const key      = `${p.franchise}-${p.name}`;
-        const decision = tagDecisions[key];
-        if (decision) {
-          hasDecisions     = true;
-          projectedSalary -= p.status.salary;
-          if      (decision === 'franchise')  projectedSalary += p.status.franchiseCost;
-          else if (decision === 'restricted') projectedSalary += p.status.restrictedCost;
-          // 'drop' adds 0
-        }
-      }
-    });
-
-    return {
-      salaryCap:       SALARY_CAP,
-      salaryUsed:      totalSalary,
-      salarySpace:     SALARY_CAP - totalSalary,
-      yearsCap:        YEARS_CAP,
-      yearsUsed:       totalYears,
-      yearsSpace:      YEARS_CAP - totalYears,
-      projectedSalary,
-      projectedSpace:  SALARY_CAP - projectedSalary,
-      hasDecisions,
-    };
+  const season = Number(league.data.season);
+  const year = season + 1;
+  const q = query.trim().toLowerCase();
+  const matches = (p: PlannedPlayer) => {
+    if (expiringOnly && !p.canDecide) return false;
+    if (!q) return true;
+    const flipped = p.name.split(', ').reverse().join(' ');
+    return [p.name, flipped, p.contractStatus].some((v) => v.toLowerCase().includes(q)) || p.acquired === q;
   };
+  const shown = teams
+    .filter((t) => team === ALL || t.name === team)
+    .map((t) => ({ ...t, visible: t.players.filter(matches) }))
+    .filter((t) => t.visible.length > 0);
 
-  if (isLoading) return (
-    <div className="min-h-screen cyber-bg flex items-center justify-center">
-      <div className="text-[#a95ef5] font-mono animate-pulse text-xl">INITIALIZING PLANNER...</div>
-    </div>
+  const decide = (p: PlannedPlayer, className = '') => (
+    <select
+      aria-label={`Your call on ${p.name}`}
+      value={decisions[p.key] ?? ''}
+      onChange={(e) => setDecisions((d) => ({ ...d, [p.key]: e.target.value as Decision }))}
+      className={`h-11 cursor-pointer border-2 bg-card px-2 font-semibold ${decisions[p.key] ? 'border-wheat' : 'border-input'} ${className}`}
+    >
+      <option value="">Undecided</option>
+      <option value="franchise">Franchise, {dollars(p.franchiseCost)}</option>
+      <option value="restricted">Restricted, {dollars(p.restrictedCost)}</option>
+      <option value="drop">Let go, $0</option>
+    </select>
   );
-
-  if (error) return (
-    <div className="min-h-screen cyber-bg p-8 text-rose-500">Error: {error}</div>
-  );
+  const expires = (p: PlannedPlayer) =>
+    p.canDecide ? <span className="inline-flex items-center gap-1.5 font-bold text-projected"><Clock size={15} aria-hidden /> Expiring</span> : null;
+  const notes = (p: PlannedPlayer) =>
+    [p.isTaxi && 'Taxi', p.isIR && 'IR', p.contractStatus, p.acquired && `Pick ${p.acquired}`].filter(Boolean).join(', ');
 
   return (
-    <div className="min-h-screen league-kdl" style={{ background: 'var(--bg-base)' }}>
-      <ToolHeader code="KDL" kicker="KDL · COMMISSIONER TOOL" title={planYear ? `${planYear} Season Planner` : 'Season Planner'} backHref="/kdl" backLabel="KDL Hub" />
-
-      <div className="max-w-7xl mx-auto px-6 pt-6 flex items-center justify-between flex-wrap gap-3">
-        <p className="text-xs font-mono uppercase" style={{ color: 'var(--kff-ink-mute)' }}>
-          Projecting contract expirations &amp; tag values
+    <PageShell>
+      <LeagueTitle code="kdl" title={`${year} KDL Season Planner`} teams={teams.length} />
+      <RefreshFailed error={league.error ?? tags.error} what="these are the last contracts that loaded" />
+      {!dead.data && (
+        <p role="alert" className="mt-4 flex items-start gap-2 font-semibold text-destructive-text">
+          <AlertTriangle size={18} aria-hidden className="mt-0.5 shrink-0" /> Dead money didn&apos;t load, so every team&apos;s cap space looks better than it is. Refresh to try again.
         </p>
-        <Link href="/kdl-tags" className="flex items-center gap-2 bg-[#8a2be2]/20 hover:bg-[#8a2be2]/30 border border-[#8a2be2]/50 px-4 py-2 rounded-lg transition-all group">
-          <TrendingUp size={16} className="text-[#a95ef5] group-hover:text-white transition-colors" />
-          <div className="text-right">
-            <div className="text-[10px] text-zinc-400 uppercase font-bold">Need to check prices?</div>
-            <div className="text-sm text-[#a95ef5] font-mono font-bold group-hover:text-white">View Official Tag Baselines</div>
-          </div>
-        </Link>
-      </div>
+      )}
+      {tags.data.season < season && (
+        <p className="mt-4 flex items-start gap-2 border-2 border-warning p-4">
+          <AlertTriangle size={18} aria-hidden className="mt-0.5 shrink-0 text-warning" />
+          Tag costs still use {tags.data.season} week 12 salaries. They update after week 12 of the {season} season.
+        </p>
+      )}
 
-      {planYear && tagDataSeason && tagDataSeason < planYear - 1 && (
-        <div className="max-w-7xl mx-auto px-6 pt-4">
-          <div className="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3">
-            <Info size={16} className="text-amber-400 mt-0.5 shrink-0" />
-            <p className="text-sm text-amber-200/90">
-              Tag costs shown are from {tagDataSeason} Week 12 salaries. They will be updated
-              after Week 12 of the {planYear - 1} season.
-            </p>
+      <div className="mt-6 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:flex lg:gap-4">
+        <div className="lg:w-64">
+          <SelectField id="team" label="Team" value={team} onChange={setTeam}>
+            <option value={ALL}>All teams</option>
+            {teams.map((t) => <option key={t.name} value={t.name}>{t.name.trim()}</option>)}
+          </SelectField>
+        </div>
+        <div className="lg:w-64"><SearchField id="player" label="Player" placeholder="Name, R26 or pick 4.05" value={query} onChange={setQuery} /></div>
+        <div className="flex gap-2 sm:col-span-2">
+          <div role="group" aria-label="Show players" className="flex gap-2">
+            <ToggleChip on={!expiringOnly} onClick={() => setExpiringOnly(false)}>All</ToggleChip>
+            <ToggleChip on={expiringOnly} onClick={() => setExpiringOnly(true)}>Expiring</ToggleChip>
           </div>
+          <RefreshButton refreshing={refreshing} onClick={refresh} />
+        </div>
+      </div>
+      <p className="mt-3 max-w-[70ch] text-pretty text-[0.9375rem] text-text-secondary">
+        Pick a tag for each expiring player to see your {year} cap space. Your choices stay on this page only and reset when you
+        leave. Position averages are on the <a href="/kdl-tags" className={link}>tag prices</a> page.
+      </p>
+
+      {shown.length === 0 && (
+        <div className="mt-6 border-2 border-input p-6">
+          <p className="font-bold">No players match.</p>
+          <p className="mt-1 text-text-secondary">Try a different name, or show every team and contract.</p>
+          <Button variant="outline" className="mt-4" onClick={() => { setQuery(''); setTeam(ALL); setExpiringOnly(false); }}>Show all players</Button>
         </div>
       )}
 
-      <div className="relative z-10 max-w-7xl mx-auto px-6 py-8">
+      <div className="mt-8 grid gap-12">
+        {shown.map((t) => {
+          const dm = deadMoney[t.name.toLowerCase()] ?? 0;
+          const b = teamBooks(t.players, dm, decisions);
+          const space = SALARY_CAP - b.salary;
+          const plannedSpace = SALARY_CAP - b.planned;
+          const yearsSpace = YEARS_CAP - b.years;
+          const over = (n: number, words: string) => (n < 0 ? `Over the cap. ${words}` : words);
+          return (
+            <section key={t.name} aria-label={t.name}>
+              <h2 className="heading-3 mb-3 break-words">{t.name}</h2>
+              <Figures items={[
+                { label: 'Cap space', value: dollars(space), bad: space < 0, note: over(space, `${dollars(b.salary)} of ${dollars(SALARY_CAP)}`) },
+                { label: 'After your tags', value: b.decided ? dollars(plannedSpace) : '-', bad: b.decided > 0 && plannedSpace < 0, note: b.decided ? over(plannedSpace, `${b.decided} of ${b.toDecide} decided`) : `${b.toDecide} to decide` },
+                { label: `${year} years space`, value: yearsSpace, bad: yearsSpace < 0, note: over(yearsSpace, `${b.years} of ${YEARS_CAP} years`) },
+                { label: `${year} dead money`, value: dollars(dm), note: `From ${season} cuts` },
+              ]} />
+              {b.franchiseTags > 1 && (
+                <p role="alert" className="mt-3 flex items-start gap-2 font-semibold text-warning">
+                  <AlertTriangle size={18} aria-hidden className="mt-0.5 shrink-0" /> {b.franchiseTags} franchise tags picked. Each team gets one per season (Article XIII).
+                </p>
+              )}
 
-        {/* Controls */}
-        <div className="flex gap-4 mb-8 flex-wrap">
-          <div className="relative flex-1 min-w-[300px]">
-            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
-            <input
-              type="text"
-              placeholder="Search player, status (R25), or rookie pick (4.04)..."
-              className="w-full bg-zinc-900 border border-zinc-800 rounded-lg py-3 pl-10 pr-4 text-zinc-100 focus:border-[#8a2be2] outline-none font-mono"
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <select
-            className="bg-zinc-900 border border-zinc-800 rounded-lg px-4 py-3 text-zinc-100 focus:border-[#8a2be2] outline-none font-mono"
-            onChange={(e) => setSelectedTeam(e.target.value)}
-          >
-            <option value="all">ALL FRANCHISES</option>
-            {teams.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
-          </select>
-        </div>
-
-        {/* Teams */}
-        <div className="space-y-8">
-          {filteredTeams.map((team: any) => {
-            const teamDeadMoney = deadMoneyByTeam[team.name.toLowerCase()] || 0;
-            const stats = getTeamStats(team.players, teamDeadMoney);
-            return (
-              <div key={team.name} className="cyber-card border-[#8a2be2]/20">
-
-                {/* Team Header */}
-                <div className="p-6 border-b border-zinc-800/50 bg-zinc-900/30">
-                  <h2 className="text-2xl font-bold text-white mb-4">{team.name}</h2>
-
-                  {/* Current stats */}
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="bg-zinc-950 p-3 rounded border border-zinc-800 text-center">
-                      <div className="text-[10px] uppercase text-zinc-500 font-bold mb-1">Cap Space ($1000)</div>
-                      <div className={`text-xl font-mono font-bold ${stats.salarySpace < 0 ? 'text-rose-500' : 'text-[#a95ef5]'}`}>${stats.salarySpace}</div>
-                    </div>
-                    <div className="bg-zinc-900/50 p-3 rounded border border-zinc-800 text-center opacity-60">
-                      <div className="text-[10px] uppercase text-zinc-500 font-bold mb-1">Active Salary</div>
-                      <div className="text-lg font-mono text-zinc-400">${stats.salaryUsed}</div>
-                    </div>
-                    <div className="bg-zinc-950 p-3 rounded border border-zinc-800 text-center">
-                      <div className="text-[10px] uppercase text-zinc-500 font-bold mb-1">Years Space (65)</div>
-                      <div className={`text-xl font-mono font-bold ${stats.yearsSpace < 0 ? 'text-rose-500' : 'text-[#a95ef5]'}`}>{stats.yearsSpace}</div>
-                    </div>
-                    <div className="bg-zinc-900/50 p-3 rounded border border-zinc-800 text-center opacity-60">
-                      <div className="text-[10px] uppercase text-zinc-500 font-bold mb-1">Active Years</div>
-                      <div className="text-lg font-mono text-zinc-400">{stats.yearsUsed}</div>
-                    </div>
-                  </div>
-
-                  {/* Projected stats — only shown once any tag decision is made for this team */}
-                  {stats.hasDecisions && (
-                    <div className="mt-4 pt-4 border-t border-[#4e158f]/30">
-                      <div className="text-[10px] uppercase text-[#a95ef5] font-bold font-mono mb-3 tracking-wider">
-                        ↳ Projected After Tag Decisions
+              <div className="mt-3 border-2 border-input">
+                <ul className="xl:hidden">
+                  {t.visible.map((p, i) => (
+                    <li key={p.key} className={`px-3 py-2.5 ${i ? 'border-t border-border' : ''}`}>
+                      <div className="flex justify-between gap-3">
+                        <span className="min-w-0 break-words font-bold">{p.name}</span>
+                        <span className="num font-bold">{dollars(p.salary)}</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-4 max-w-xs">
-                        <div className="bg-zinc-950 p-3 rounded border border-[#8a2be2]/30 text-center">
-                          <div className="text-[10px] uppercase text-[#8a2be2] font-bold mb-1">Proj. Cap Space</div>
-                          <div className={`text-xl font-mono font-bold ${stats.projectedSpace < 0 ? 'text-rose-500' : 'text-cyan-400'}`}>${stats.projectedSpace}</div>
-                        </div>
-                        <div className="bg-zinc-900/50 p-3 rounded border border-[#8a2be2]/20 text-center opacity-80">
-                          <div className="text-[10px] uppercase text-zinc-500 font-bold mb-1">Proj. Salary</div>
-                          <div className="text-lg font-mono text-zinc-300">${stats.projectedSalary}</div>
-                        </div>
+                      <div className="flex flex-wrap justify-between gap-x-3 text-[0.9375rem] text-text-secondary">
+                        <span>{p.position} {p.nflTeam}{notes(p) && `, ${notes(p)}`}</span>
+                        {expires(p) ?? <span className="num">{p.nextYears} {p.nextYears === 1 ? 'year' : 'years'} in {year}</span>}
                       </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Player Table */}
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-zinc-950/50 text-xs text-zinc-500 uppercase font-bold tracking-wider">
-                        <th className="px-6 py-3">Player</th>
-                        <th className="px-6 py-3">Salary</th>
-                        <th className="px-6 py-3 text-center">{planYear ? `${planYear} Years` : 'Years'}</th>
-                        <th className="px-6 py-3 text-center">Franchise Tag</th>
-                        <th className="px-6 py-3 text-center">Restricted Tag</th>
-                        <th className="px-6 py-3 text-right">Tag Decision</th>
+                      {p.canDecide && decide(p, 'mt-2 w-full sm:w-64')}
+                    </li>
+                  ))}
+                </ul>
+                <table className="hidden w-full table-fixed border-collapse xl:table">
+                  <thead className="bg-table-head text-table-head-foreground">
+                    <tr>
+                      <th scope="col" className={`${th} text-left`}>Player</th>
+                      <th scope="col" className={`${th} w-20 text-left`}>Pos</th>
+                      <th scope="col" className={`${th} w-20 text-left`}>NFL</th>
+                      <th scope="col" className={`${th} w-24 text-right`}>Salary</th>
+                      <th scope="col" className={`${th} w-36 text-right`}>{year} years</th>
+                      <th scope="col" className={`${th} w-28 text-right`}>Franchise</th>
+                      <th scope="col" className={`${th} w-28 text-right`}>Restricted</th>
+                      <th scope="col" className={`${th} w-60 text-left`}>Your call</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {t.visible.map((p, i) => (
+                      <tr key={p.key} className={`${i ? 'border-t border-border' : ''} transition-colors duration-150 hover:bg-surface-raised`}>
+                        <th scope="row" className={`${tdWrap} text-left font-semibold`}>
+                          {p.name}{notes(p) && <span className="ml-2 text-[0.875rem] font-normal text-muted-foreground">{notes(p)}</span>}
+                        </th>
+                        <td className={`${td} text-text-secondary`}>{p.position}</td>
+                        <td className={`${td} text-text-secondary`}>{p.nflTeam}</td>
+                        <td className={`${td} num text-right font-semibold`}>{dollars(p.salary)}</td>
+                        <td className={`${td} num text-right`}>{expires(p) ?? p.nextYears}</td>
+                        <td className={`${td} num text-right`}>{p.expiring && dollars(p.franchiseCost)}</td>
+                        <td className={`${td} num text-right`}>{p.expiring && dollars(p.restrictedCost)}</td>
+                        <td className={`${td}`}>{p.canDecide && decide(p, 'w-full')}</td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-zinc-800/50">
-                      {team.players.map((p: any, i: number) => {
-                        const playerKey = `${p.franchise}-${p.name}`;
-                        const decision  = tagDecisions[playerKey] || '';
-                        return (
-                          <tr
-                            key={i}
-                            className={`hover:bg-[#8a2be2]/5 transition-colors ${p.status.isTaxi ? 'opacity-70 bg-amber-500/5' : ''}`}
-                          >
-                            {/* Player name + badges */}
-                            <td className="px-6 py-3">
-                              <div className="font-bold text-zinc-200">{p.name} <span className="text-zinc-500 font-mono text-xs">{p.position} {p.nflTeam}</span></div>
-                              <div className="flex gap-2 mt-1">
-                                {p.status.isTaxi && (
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-500 border border-amber-500/30 font-mono">TAXI</span>
-                                )}
-                                {p.contractStatus && (
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700 font-mono">{p.contractStatus}</span>
-                                )}
-                                {p.status.isExpiring && !p.status.isTaxi && (
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-500 border border-rose-500/30 font-mono animate-pulse">EXPIRING</span>
-                                )}
-                              </div>
-                            </td>
-
-                            {/* Salary */}
-                            <td className="px-6 py-3 font-mono text-[#a95ef5]">${p.status.salary}</td>
-
-                            {/* Plan-year years */}
-                            <td className="px-6 py-3 text-center">
-                              <span className={`font-mono font-bold ${p.status.projectedYears === 0 ? 'text-rose-500' : 'text-zinc-400'}`}>
-                                {p.status.projectedYears}
-                              </span>
-                            </td>
-
-                            {/* Franchise Tag cost */}
-                            <td className="px-6 py-3 text-center">
-                              {p.status.projectedYears === 0 ? (
-                                <div className="inline-block bg-zinc-950 border border-[#8a2be2]/30 rounded px-3 py-1">
-                                  <span className="block text-[10px] text-zinc-500 uppercase">Tag Cost</span>
-                                  <span className="font-mono text-[#a95ef5] font-bold">${p.status.franchiseCost}</span>
-                                </div>
-                              ) : (
-                                <span className="text-zinc-700 font-mono">—</span>
-                              )}
-                            </td>
-
-                            {/* Restricted Tag cost */}
-                            <td className="px-6 py-3 text-center">
-                              {p.status.projectedYears === 0 ? (
-                                <div className="inline-block bg-zinc-950 border border-cyan-500/30 rounded px-3 py-1">
-                                  <span className="block text-[10px] text-zinc-500 uppercase">Tag Cost</span>
-                                  <span className="font-mono text-cyan-400 font-bold">${p.status.restrictedCost}</span>
-                                </div>
-                              ) : (
-                                <span className="text-zinc-700 font-mono">—</span>
-                              )}
-                            </td>
-
-                            {/* Tag Decision column */}
-                            <td className="px-6 py-3 text-right">
-                              {p.status.projectedYears === 0 && !p.status.isTaxi ? (
-                                <select
-                                  value={decision}
-                                  onChange={(e) => setDecision(playerKey, e.target.value as TagDecision)}
-                                  className={`bg-zinc-900 border rounded px-2 py-1 text-xs font-mono outline-none transition-colors
-                                    ${decision === 'franchise'  ? 'border-[#8a2be2] text-[#a95ef5]' :
-                                      decision === 'restricted' ? 'border-cyan-500 text-cyan-300'    :
-                                      decision === 'drop'       ? 'border-rose-500 text-rose-400'    :
-                                      'border-zinc-700 text-zinc-400'}`}
-                                >
-                                  <option value="">— Undecided —</option>
-                                  <option value="franchise">Franchise</option>
-                                  <option value="restricted">Restricted</option>
-                                  <option value="drop">Drop</option>
-                                </select>
-                              ) : p.status.projectedYears > 0 ? (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800/50 text-zinc-600 border border-zinc-800 font-mono">
-                                  Under Contract
-                                </span>
-                              ) : null}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                      {/* Dead Money row */}
-                      {teamDeadMoney > 0 && (
-                        <tr className="bg-rose-500/5 border-t border-rose-500/20">
-                          <td className="px-6 py-3">
-                            <div className="font-bold text-rose-400 text-sm">Dead Money</div>
-                            <div className="text-[10px] text-rose-500/70 font-mono mt-0.5">{planYear ? `Penalties from ${planYear - 1} cuts` : 'Penalties from cuts'}</div>
-                          </td>
-                          <td className="px-6 py-3 font-mono text-rose-400">${teamDeadMoney}</td>
-                          <td className="px-6 py-3 text-center"><span className="text-zinc-700 font-mono">—</span></td>
-                          <td className="px-6 py-3 text-center"><span className="text-zinc-700 font-mono">—</span></td>
-                          <td className="px-6 py-3 text-center"><span className="text-zinc-700 font-mono">—</span></td>
-                          <td className="px-6 py-3 text-right"><span className="text-zinc-700 font-mono">—</span></td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            );
-          })}
-        </div>
+            </section>
+          );
+        })}
       </div>
-    </div>
+      <ul className="mt-6 grid max-w-[70ch] list-disc gap-1.5 text-pretty pl-5 text-[0.9375rem] text-text-secondary marker:text-selected-mark">
+        <li>Cap space counts every current salary except the taxi squad, plus {year} dead money. Undecided players still count.</li>
+        <li>Players on IR count toward {year} years, because they come off IR before next season.</li>
+      </ul>
+    </PageShell>
   );
 }

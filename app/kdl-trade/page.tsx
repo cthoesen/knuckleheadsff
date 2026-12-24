@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { ArrowLeftRight, AlertCircle, TrendingUp, ChevronDown, X, Plus, Trophy } from 'lucide-react';
-import { ToolHeader } from '../components/kff/ToolHeader';
+import React, { useMemo, useState } from 'react';
+import { ArrowLeftRight, Check, ChevronDown, Equal, Scale, X } from 'lucide-react';
+import { LeagueTitle, LoadFailed, LoadingTable, PageShell, SelectField, useApi } from '../components/gp/LeaguePage';
+import { SALARY_CAP, YEARS_CAP, dollars } from '../../lib/kdl';
+import { SEASON } from '../../lib/leagues';
 
 interface Player {
   id: string;
@@ -15,943 +17,255 @@ interface Player {
   contractYear: number;
   rosterStatus: 'ACTIVE' | 'TAXI_SQUAD' | 'INJURED_RESERVE';
 }
+interface DraftPick { year: string; round: string; originalOwner: string }
+interface Franchise { id: string; name: string; players: Player[]; futurePicks: DraftPick[] }
 
-interface DraftPick {
-  year: string;
-  round: string;
-  originalOwner: string;
-}
-
-interface Franchise {
-  id: string;
-  name: string;
-  players: Player[];
-  futurePicks: DraftPick[];
-}
-
-interface TradeData {
-  franchises: Franchise[];
-}
-
-// Estimated weekly point values by draft round (for fairness calculation)
-const DRAFT_PICK_VALUES: Record<string, number> = {
-  '1': 12, '2': 10, '3': 8, '4': 7, '5': 6, '6': 5,
-  '7': 4, '8': 3.5, '9': 3, '10': 2.5, '11': 2, '12': 1.5,
-  '13': 1, '14': 0.5, '15': 0.5,
+// Estimated weekly points by draft round, for comparing picks with players.
+const PICK_VALUES: Record<string, number> = {
+  '1': 12, '2': 10, '3': 8, '4': 7, '5': 6, '6': 5, '7': 4, '8': 3.5, '9': 3, '10': 2.5, '11': 2, '12': 1.5, '13': 1, '14': 0.5, '15': 0.5,
 };
+const pickValue = (p: DraftPick) => PICK_VALUES[p.round] || 1;
+const pickKey = (p: DraftPick) => `${p.year}-${p.round}-${p.originalOwner}`;
+/** Names the original owner only when the pick came from another team. */
+const pickLabel = (p: DraftPick, team: Franchise) =>
+  `${p.year} round ${p.round}${p.originalOwner && p.originalOwner !== team.name ? ` (from ${p.originalOwner.trim()})` : ''}`;
 
 const POSITION_ORDER = ['QB', 'RB', 'WR', 'TE', 'PK', 'Def', 'DE', 'DT', 'LB', 'CB', 'S'];
+const order = (p: Player) => (POSITION_ORDER.indexOf(p.position) + 100) % 100;
+const byPosition = (a: Player, b: Player) => order(a) - order(b) || b.pointsAVG - a.pointsAVG;
+const statusLabel = (p: Player) => (p.rosterStatus === 'TAXI_SQUAD' ? 'Taxi' : p.rosterStatus === 'INJURED_RESERVE' ? 'IR' : '');
 
-function positionSort(a: Player, b: Player) {
-  const ai = POSITION_ORDER.indexOf(a.position);
-  const bi = POSITION_ORDER.indexOf(b.position);
-  const av = ai === -1 ? 99 : ai;
-  const bv = bi === -1 ? 99 : bi;
-  if (av !== bv) return av - bv;
-  return b.pointsAVG - a.pointsAVG;
+// Articles X and XI: taxi counts toward neither cap; IR counts for salary, not years.
+const capSalary = (p: Player) => (p.rosterStatus === 'TAXI_SQUAD' ? 0 : p.salary);
+const capYears = (p: Player) => (p.rosterStatus === 'ACTIVE' ? p.contractYear : 0);
+const total = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((n, x) => n + f(x), 0);
+
+interface Side { team: string; players: Set<string>; picks: Set<string> }
+const EMPTY: Side = { team: '', players: new Set(), picks: new Set() };
+const toggled = (s: Set<string>, k: string) => { const n = new Set(s); if (!n.delete(k)) n.add(k); return n; };
+
+function offer(f: Franchise, s: Side) {
+  const players = f.players.filter((p) => s.players.has(p.id)).sort(byPosition);
+  const picks = f.futurePicks.filter((p) => s.picks.has(pickKey(p)));
+  return { players, picks, count: players.length + picks.length, value: total(players, (p) => p.pointsAVG) + total(picks, pickValue) };
+}
+type Offer = ReturnType<typeof offer>;
+
+/** Caps before and after. Arriving players join the active roster, so they count in full. */
+function capImpact(f: Franchise, gives: Offer, gets: Offer) {
+  const salary = total(f.players, capSalary);
+  const years = total(f.players, capYears);
+  return {
+    salary, years,
+    salaryAfter: salary - total(gives.players, capSalary) + total(gets.players, (p) => p.salary),
+    yearsAfter: years - total(gives.players, capYears) + total(gets.players, (p) => p.contractYear),
+  };
 }
 
-function pickLabel(pick: DraftPick) {
-  return `${pick.year} Round ${pick.round}${pick.originalOwner ? ` (${pick.originalOwner})` : ''}`;
-}
+export default function KDLTradePage() {
+  const { data, error, isLoading, refreshing, refresh } = useApi<{ franchises: Franchise[] }>('/api/kdl-trade-data');
+  const [a, setA] = useState<Side>(EMPTY);
+  const [b, setB] = useState<Side>(EMPTY);
+  const franchises = useMemo(() => [...(data?.franchises ?? [])].sort((x, y) => x.name.localeCompare(y.name)), [data]);
 
-function pickKey(pick: DraftPick) {
-  return `${pick.year}-${pick.round}-${pick.originalOwner}`;
-}
-
-export default function KDLTradeAnalyzer() {
-  const [tradeData, setTradeData] = useState<TradeData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [teamAId, setTeamAId] = useState('');
-  const [teamBId, setTeamBId] = useState('');
-  const [teamAPlayerIds, setTeamAPlayerIds] = useState<Set<string>>(new Set());
-  const [teamBPlayerIds, setTeamBPlayerIds] = useState<Set<string>>(new Set());
-  const [teamAPickKeys, setTeamAPickKeys] = useState<Set<string>>(new Set());
-  const [teamBPickKeys, setTeamBPickKeys] = useState<Set<string>>(new Set());
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const response = await fetch('/api/kdl-trade-data');
-        if (!response.ok) {
-          const errText = await response.text();
-          throw new Error(`Server Error ${response.status}: ${errText}`);
-        }
-        const data = await response.json();
-        setTradeData(data);
-      } catch (err: any) {
-        setError(`Error loading trade data: ${err.message}`);
-        console.error(err);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
-
-  const franchises = useMemo(() => {
-    if (!tradeData) return [];
-    return [...tradeData.franchises].sort((a, b) => a.name.localeCompare(b.name));
-  }, [tradeData]);
-
-  const teamA = useMemo(() => franchises.find(f => f.id === teamAId) || null, [franchises, teamAId]);
-  const teamB = useMemo(() => franchises.find(f => f.id === teamBId) || null, [franchises, teamBId]);
-
-  function handleTeamAChange(id: string) {
-    setTeamAId(id);
-    setTeamAPlayerIds(new Set());
-    setTeamAPickKeys(new Set());
-  }
-  function handleTeamBChange(id: string) {
-    setTeamBId(id);
-    setTeamBPlayerIds(new Set());
-    setTeamBPickKeys(new Set());
-  }
-
-  function togglePlayer(side: 'A' | 'B', playerId: string) {
-    if (side === 'A') {
-      setTeamAPlayerIds(prev => {
-        const next = new Set(prev);
-        next.has(playerId) ? next.delete(playerId) : next.add(playerId);
-        return next;
-      });
-    } else {
-      setTeamBPlayerIds(prev => {
-        const next = new Set(prev);
-        next.has(playerId) ? next.delete(playerId) : next.add(playerId);
-        return next;
-      });
-    }
-  }
-
-  function togglePick(side: 'A' | 'B', key: string) {
-    if (side === 'A') {
-      setTeamAPickKeys(prev => {
-        const next = new Set(prev);
-        next.has(key) ? next.delete(key) : next.add(key);
-        return next;
-      });
-    } else {
-      setTeamBPickKeys(prev => {
-        const next = new Set(prev);
-        next.has(key) ? next.delete(key) : next.add(key);
-        return next;
-      });
-    }
-  }
-
-  const analysis = useMemo(() => {
-    if (!teamA || !teamB) return null;
-
-    const aPlayers = teamA.players.filter(p => teamAPlayerIds.has(p.id));
-    const bPlayers = teamB.players.filter(p => teamBPlayerIds.has(p.id));
-    const aPicks = teamA.futurePicks.filter(p => teamAPickKeys.has(pickKey(p)));
-    const bPicks = teamB.futurePicks.filter(p => teamBPickKeys.has(pickKey(p)));
-
-    if (aPlayers.length + aPicks.length === 0 && bPlayers.length + bPicks.length === 0) return null;
-
-    const aPlayerValue = aPlayers.reduce((sum, p) => sum + p.pointsAVG, 0);
-    const bPlayerValue = bPlayers.reduce((sum, p) => sum + p.pointsAVG, 0);
-    const aPickValue = aPicks.reduce((sum, p) => sum + (DRAFT_PICK_VALUES[p.round] || 1), 0);
-    const bPickValue = bPicks.reduce((sum, p) => sum + (DRAFT_PICK_VALUES[p.round] || 1), 0);
-
-    const aTotalValue = aPlayerValue + aPickValue;
-    const bTotalValue = bPlayerValue + bPickValue;
-    const totalValue = aTotalValue + bTotalValue;
-    const aPercent = totalValue > 0 ? (aTotalValue / totalValue) * 100 : 50;
-
-    const aYTD = aPlayers.reduce((sum, p) => sum + p.pointsYTD, 0);
-    const bYTD = bPlayers.reduce((sum, p) => sum + p.pointsYTD, 0);
-
-    // Cap-eligible salary: Taxi = excluded, IR = counts, Active = counts
-    const capSalary = (p: Player) => p.rosterStatus === 'TAXI_SQUAD' ? 0 : p.salary;
-    // Cap-eligible years: Taxi = excluded, IR = excluded, Active = counts
-    const capYears = (p: Player) => p.rosterStatus === 'ACTIVE' ? p.contractYear : 0;
-
-    // Salary & contract year totals for traded players (raw, for display)
-    const aTradeSalary = aPlayers.reduce((sum, p) => sum + p.salary, 0);
-    const bTradeSalary = bPlayers.reduce((sum, p) => sum + p.salary, 0);
-    const aTradeYears = aPlayers.reduce((sum, p) => sum + p.contractYear, 0);
-    const bTradeYears = bPlayers.reduce((sum, p) => sum + p.contractYear, 0);
-
-    // Cap-eligible totals for traded players
-    const aTradeCapSalary = aPlayers.reduce((sum, p) => sum + capSalary(p), 0);
-    const bTradeCapSalary = bPlayers.reduce((sum, p) => sum + capSalary(p), 0);
-    const aTradeCapYears = aPlayers.reduce((sum, p) => sum + capYears(p), 0);
-    const bTradeCapYears = bPlayers.reduce((sum, p) => sum + capYears(p), 0);
-
-    // Full team cap-eligible totals (before trade)
-    const aTeamTotalSalary = teamA.players.reduce((sum, p) => sum + capSalary(p), 0);
-    const bTeamTotalSalary = teamB.players.reduce((sum, p) => sum + capSalary(p), 0);
-    const aTeamTotalYears = teamA.players.reduce((sum, p) => sum + capYears(p), 0);
-    const bTeamTotalYears = teamB.players.reduce((sum, p) => sum + capYears(p), 0);
-
-    // After trade: Team A loses aPlayers, gains bPlayers (and vice versa)
-    // Incoming players become ACTIVE on the new team (no longer taxi/IR)
-    const aTeamSalaryAfter = aTeamTotalSalary - aTradeCapSalary + bTradeSalary;
-    const bTeamSalaryAfter = bTeamTotalSalary - bTradeCapSalary + aTradeSalary;
-    const aTeamYearsAfter = aTeamTotalYears - aTradeCapYears + bTradeYears;
-    const bTeamYearsAfter = bTeamTotalYears - bTradeCapYears + aTradeYears;
-
-    let fairnessLabel: string;
-    let fairnessColor: string;
-    if (aPercent >= 40 && aPercent <= 60) {
-      fairnessLabel = 'BALANCED';
-      fairnessColor = 'var(--league-color)';
-    } else if (aPercent >= 30 && aPercent <= 70) {
-      fairnessLabel = 'SLIGHT EDGE';
-      fairnessColor = 'var(--kff-yellow)';
-    } else {
-      fairnessLabel = 'LOPSIDED';
-      fairnessColor = 'var(--kff-red)';
-    }
-
-    return {
-      aPlayers, bPlayers, aPicks, bPicks,
-      aPlayerValue, bPlayerValue, aPickValue, bPickValue,
-      aTotalValue, bTotalValue, aPercent,
-      aYTD, bYTD,
-      aTradeSalary, bTradeSalary, aTradeYears, bTradeYears,
-      aTeamTotalSalary, bTeamTotalSalary, aTeamTotalYears, bTeamTotalYears,
-      aTeamSalaryAfter, bTeamSalaryAfter, aTeamYearsAfter, bTeamYearsAfter,
-      fairnessLabel, fairnessColor,
-    };
-  }, [teamA, teamB, teamAPlayerIds, teamBPlayerIds, teamAPickKeys, teamBPickKeys]);
-
-  if (isLoading) {
+  if (!data)
     return (
-      <div style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontFamily: 'var(--font-body)',
-        background: 'var(--bg-base)',
-        color: 'var(--league-color)'
-      }}>
-        <div style={{ textAlign: 'center' }}>
-          <ArrowLeftRight className="w-12 h-12 mx-auto mb-4 animate-pulse" />
-          <p>Loading KDL trade data...</p>
-        </div>
-      </div>
+      <PageShell>
+        <LeagueTitle code="kdl" title="KDL Trade Analyzer" />
+        {isLoading ? <LoadingTable message="Pulling rosters and draft picks from MFL&hellip;" /> : <LoadFailed what="The rosters" error={error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
     );
-  }
 
-  if (error || !tradeData) {
-    return (
-      <div style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontFamily: 'var(--font-body)',
-        background: 'var(--bg-base)',
-        color: 'var(--kff-red)'
-      }}>
-        <div style={{ textAlign: 'center' }}>
-          <AlertCircle className="w-12 h-12 mx-auto mb-4" />
-          <p>{error || 'No trade data available'}</p>
-        </div>
-      </div>
-    );
-  }
+  const teamA = franchises.find((f) => f.id === a.team);
+  const teamB = franchises.find((f) => f.id === b.team);
+  const sides = [
+    { side: a, set: setA, other: b, label: 'First team', id: 'team-a' },
+    { side: b, set: setB, other: a, label: 'Second team', id: 'team-b' },
+  ];
 
   return (
-    <>
-      <style jsx global>{`
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-          background: var(--bg-base);
-          min-height: 100vh;
-          overflow-x: hidden;
-        }
-      `}</style>
+    <PageShell>
+      <LeagueTitle code="kdl" title="KDL Trade Analyzer" />
+      <div className="mt-6 grid gap-3 md:grid-cols-[1fr_auto_1fr] md:items-end md:gap-5">
+        {sides.map((s, i) => (
+          <React.Fragment key={s.id}>
+            {i === 1 && <ArrowLeftRight size={22} aria-hidden className="mb-2.5 hidden text-link md:block" />}
+            <SelectField id={s.id} label={s.label} value={s.side.team} onChange={(team) => s.set({ ...EMPTY, team })}>
+              <option value="">Choose a team</option>
+              {franchises.filter((f) => f.id !== s.other.team).map((f) => <option key={f.id} value={f.id}>{f.name.trim()}</option>)}
+            </SelectField>
+          </React.Fragment>
+        ))}
+      </div>
 
-      <div className="scan-line" />
-
-      <div className="league-kdl" style={{ position: 'relative', zIndex: 1, fontFamily: 'var(--font-body)' }}>
-        <ToolHeader code="KDL" kicker="KDL · COMMISSIONER TOOL" title="Trade Analyzer" backHref="/kdl" backLabel="KDL Hub" />
-
-        <div style={{ maxWidth: '1600px', margin: '0 auto', padding: '2rem 1.5rem' }}>
-
-          {/* Team Selection */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr auto 1fr',
-            gap: '1rem',
-            alignItems: 'center',
-            marginBottom: '2rem',
-          }}>
-            <select
-              value={teamAId}
-              onChange={e => handleTeamAChange(e.target.value)}
-              style={{
-                padding: '0.75rem 1.5rem',
-                background: 'rgba(20, 20, 31, 0.5)',
-                border: '2px solid rgba(138, 43, 226, 0.3)',
-                borderRadius: '12px',
-                color: 'var(--league-color)',
-                fontSize: '1rem',
-                outline: 'none',
-                cursor: 'pointer',
-                width: '100%',
-              }}
-            >
-              <option value="">Select Team A</option>
-              {franchises.filter(f => f.id !== teamBId).map(f => (
-                <option key={f.id} value={f.id}>{f.name}</option>
-              ))}
-            </select>
-
-            <ArrowLeftRight style={{ width: '24px', height: '24px', color: 'var(--league-color)' }} />
-
-            <select
-              value={teamBId}
-              onChange={e => handleTeamBChange(e.target.value)}
-              style={{
-                padding: '0.75rem 1.5rem',
-                background: 'rgba(20, 20, 31, 0.5)',
-                border: '2px solid rgba(138, 43, 226, 0.3)',
-                borderRadius: '12px',
-                color: 'var(--league-color)',
-                fontSize: '1rem',
-                outline: 'none',
-                cursor: 'pointer',
-                width: '100%',
-              }}
-            >
-              <option value="">Select Team B</option>
-              {franchises.filter(f => f.id !== teamAId).map(f => (
-                <option key={f.id} value={f.id}>{f.name}</option>
-              ))}
-            </select>
+      {teamA && teamB ? (
+        <>
+          <div className="mt-8 grid gap-8 lg:grid-cols-2">
+            <TeamPanel team={teamA} side={a} onChange={setA} />
+            <TeamPanel team={teamB} side={b} onChange={setB} />
           </div>
-
-          {/* Trade Builder */}
-          {teamA && teamB && (
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 500px), 1fr))',
-              gap: '1.5rem',
-              marginBottom: '2rem',
-            }}>
-              <TeamPanel
-                team={teamA}
-                selectedPlayerIds={teamAPlayerIds}
-                selectedPickKeys={teamAPickKeys}
-                onTogglePlayer={id => togglePlayer('A', id)}
-                onTogglePick={key => togglePick('A', key)}
-                label="TEAM A"
-              />
-              <TeamPanel
-                team={teamB}
-                selectedPlayerIds={teamBPlayerIds}
-                selectedPickKeys={teamBPickKeys}
-                onTogglePlayer={id => togglePlayer('B', id)}
-                onTogglePick={key => togglePick('B', key)}
-                label="TEAM B"
-              />
-            </div>
-          )}
-
-          {/* Trade Analysis */}
-          {analysis && teamA && teamB && (
-            <div style={{
-              background: 'rgba(20, 20, 31, 0.4)',
-              backdropFilter: 'blur(10px)',
-              borderRadius: '16px',
-              border: '2px solid rgba(138, 43, 226, 0.2)',
-              padding: '2rem',
-              marginBottom: '2rem',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
-                <TrendingUp style={{ width: '24px', height: '24px', color: 'var(--league-color)' }} />
-                <h2 style={{
-                  fontFamily: 'var(--font-display)',
-                  fontSize: '1.5rem',
-                  fontWeight: 900,
-                  color: 'var(--league-color)',
-                }}>
-                  TRADE ANALYSIS
-                </h2>
-              </div>
-
-              {/* Fairness Meter */}
-              <div style={{ marginBottom: '2rem' }}>
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  marginBottom: '0.5rem',
-                  fontSize: '0.875rem',
-                  color: 'var(--kff-ink)',
-                }}>
-                  <span>{teamA.name}</span>
-                  <span style={{ color: analysis.fairnessColor, fontWeight: 700, fontFamily: 'var(--font-display)' }}>
-                    {analysis.fairnessLabel}
-                  </span>
-                  <span>{teamB.name}</span>
-                </div>
-                <div style={{
-                  height: '12px',
-                  borderRadius: '6px',
-                  background: 'rgba(138, 43, 226, 0.3)',
-                  overflow: 'hidden',
-                  border: '1px solid rgba(138, 43, 226, 0.2)',
-                }}>
-                  <div style={{
-                    height: '100%',
-                    width: `${analysis.aPercent}%`,
-                    background: `linear-gradient(90deg, var(--league-color), ${analysis.fairnessColor})`,
-                    borderRadius: '6px',
-                    transition: 'width 0.5s ease',
-                  }} />
-                </div>
-                <div style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  marginTop: '0.25rem',
-                  fontSize: '0.75rem',
-                  color: 'rgba(241, 241, 251, 0.6)',
-                }}>
-                  <span>{analysis.aPercent.toFixed(1)}%</span>
-                  <span>{(100 - analysis.aPercent).toFixed(1)}%</span>
-                </div>
-              </div>
-
-              {/* Comparison Table */}
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '1.5rem',
-              }}>
-                <TradeSummaryColumn
-                  teamName={teamA.name}
-                  players={analysis.aPlayers}
-                  picks={analysis.aPicks}
-                  totalValue={analysis.aTotalValue}
-                  ytd={analysis.aYTD}
-                  tradeSalary={analysis.aTradeSalary}
-                  tradeYears={analysis.aTradeYears}
-                  teamSalaryBefore={analysis.aTeamTotalSalary}
-                  teamSalaryAfter={analysis.aTeamSalaryAfter}
-                  teamYearsBefore={analysis.aTeamTotalYears}
-                  teamYearsAfter={analysis.aTeamYearsAfter}
-                />
-                <TradeSummaryColumn
-                  teamName={teamB.name}
-                  players={analysis.bPlayers}
-                  picks={analysis.bPicks}
-                  totalValue={analysis.bTotalValue}
-                  ytd={analysis.bYTD}
-                  tradeSalary={analysis.bTradeSalary}
-                  tradeYears={analysis.bTradeYears}
-                  teamSalaryBefore={analysis.bTeamTotalSalary}
-                  teamSalaryAfter={analysis.bTeamSalaryAfter}
-                  teamYearsBefore={analysis.bTeamTotalYears}
-                  teamYearsAfter={analysis.bTeamYearsAfter}
-                />
-              </div>
-
-              {/* Disclaimer */}
-              <div style={{
-                marginTop: '1.5rem',
-                padding: '1rem',
-                background: 'rgba(255, 176, 32, 0.1)',
-                borderRadius: '8px',
-                border: '1px solid rgba(255, 176, 32, 0.2)',
-                fontSize: '0.8rem',
-                color: 'rgba(241, 241, 251, 0.7)',
-                lineHeight: '1.5',
-              }}>
-                <strong style={{ color: 'var(--kff-yellow)' }}>Note:</strong> Draft pick values are estimates based on
-                historical averages. Player values use 2025 season weekly scoring averages. This tool is for
-                reference only — actual trade value depends on many factors including contract status,
-                salary cap, roster needs, and league context.
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </>
-  );
-}
-
-function TradeSummaryColumn({ teamName, players, picks, totalValue, ytd, tradeSalary, tradeYears, teamSalaryBefore, teamSalaryAfter, teamYearsBefore, teamYearsAfter }: {
-  teamName: string;
-  players: Player[];
-  picks: DraftPick[];
-  totalValue: number;
-  ytd: number;
-  tradeSalary: number;
-  tradeYears: number;
-  teamSalaryBefore: number;
-  teamSalaryAfter: number;
-  teamYearsBefore: number;
-  teamYearsAfter: number;
-}) {
-  return (
-    <div>
-      <h3 style={{
-        fontFamily: 'var(--font-display)',
-        fontSize: '1rem',
-        fontWeight: 700,
-        color: 'var(--league-color)',
-        marginBottom: '1rem',
-        textAlign: 'center',
-      }}>
-        {teamName} GIVES UP
-      </h3>
-      {players.map(p => (
-        <div key={p.id} style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '0.5rem 0',
-          borderBottom: '1px solid rgba(138, 43, 226, 0.1)',
-          color: 'var(--kff-ink)',
-          fontSize: '0.875rem',
-        }}>
-          <span style={{ flex: 1 }}>
-            <span style={{ color: posColor(p.position), fontWeight: 700, marginRight: '0.5rem', fontSize: '0.75rem' }}>{p.position}</span>
-            {p.name}
-            {rosterStatusBadge(p.rosterStatus)}
-          </span>
-          <span style={{ width: '60px', textAlign: 'right', fontSize: '0.8rem', color: 'rgba(241, 241, 251, 0.7)' }}>${p.salary}</span>
-          <span style={{ width: '30px', textAlign: 'center', fontSize: '0.8rem', color: 'rgba(241, 241, 251, 0.7)' }}>{p.contractYear}</span>
-          <span style={{ width: '50px', textAlign: 'right', fontWeight: 700 }}>{p.pointsAVG.toFixed(1)}</span>
-        </div>
-      ))}
-      {players.length > 0 && (
-        <div style={{
-          display: 'flex',
-          justifyContent: 'flex-end',
-          padding: '0.15rem 0',
-          fontSize: '0.65rem',
-          color: 'rgba(241, 241, 251, 0.4)',
-          gap: '0.25rem',
-        }}>
-          <span style={{ width: '60px', textAlign: 'right' }}>Salary</span>
-          <span style={{ width: '30px', textAlign: 'center' }}>Yrs</span>
-          <span style={{ width: '50px', textAlign: 'right' }}>AVG</span>
+          <Analysis a={teamA} b={teamB} offerA={offer(teamA, a)} offerB={offer(teamB, b)} />
+        </>
+      ) : (
+        <div className="mt-8 border-2 border-input p-6">
+          <h2 className="heading-4">Pick two teams to start.</h2>
+          <p className="mt-2 max-w-[56ch] text-text-secondary">Then check off the players and picks each side gives up. You&apos;ll see how the value compares and whether both teams stay under the salary and years caps.</p>
         </div>
       )}
-      {picks.map(p => (
-        <div key={pickKey(p)} style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          padding: '0.5rem 0',
-          borderBottom: '1px solid rgba(138, 43, 226, 0.1)',
-          color: 'var(--kff-yellow)',
-          fontSize: '0.875rem',
-        }}>
-          <span>{pickLabel(p)}</span>
-          <span style={{ fontWeight: 700 }}>~{DRAFT_PICK_VALUES[p.round] || 1}</span>
-        </div>
-      ))}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        padding: '0.75rem 0',
-        color: 'var(--league-color)',
-        fontWeight: 900,
-        fontSize: '1rem',
-        borderTop: '2px solid rgba(138, 43, 226, 0.3)',
-        marginTop: '0.5rem',
-      }}>
-        <span>TOTAL AVG/WK</span>
-        <span>{totalValue.toFixed(1)}</span>
-      </div>
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        padding: '0.25rem 0',
-        color: 'rgba(241, 241, 251, 0.6)',
-        fontSize: '0.875rem',
-      }}>
-        <span>Season YTD</span>
-        <span>{ytd.toFixed(1)}</span>
-      </div>
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        padding: '0.25rem 0',
-        color: 'rgba(241, 241, 251, 0.6)',
-        fontSize: '0.875rem',
-      }}>
-        <span>Trade Salary</span>
-        <span>${tradeSalary}</span>
-      </div>
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        padding: '0.25rem 0',
-        color: 'rgba(241, 241, 251, 0.6)',
-        fontSize: '0.875rem',
-      }}>
-        <span>Trade Years</span>
-        <span>{tradeYears}</span>
-      </div>
-
-      {/* Team totals before/after */}
-      <div style={{
-        marginTop: '1rem',
-        padding: '0.75rem',
-        background: 'rgba(138, 43, 226, 0.1)',
-        borderRadius: '8px',
-        border: '1px solid rgba(138, 43, 226, 0.15)',
-      }}>
-        <div style={{
-          fontSize: '0.7rem',
-          fontWeight: 700,
-          color: 'var(--league-color)',
-          letterSpacing: '0.05em',
-          marginBottom: '0.5rem',
-          textTransform: 'uppercase',
-        }}>
-          {teamName} Cap Impact
-        </div>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr auto auto',
-          gap: '0.25rem 0.75rem',
-          fontSize: '0.8rem',
-          color: 'rgba(241, 241, 251, 0.7)',
-        }}>
-          <span></span>
-          <span style={{ fontWeight: 700, textAlign: 'right', fontSize: '0.7rem', color: 'rgba(241, 241, 251, 0.5)' }}>BEFORE</span>
-          <span style={{ fontWeight: 700, textAlign: 'right', fontSize: '0.7rem', color: 'rgba(241, 241, 251, 0.5)' }}>AFTER</span>
-          <span>Total Salary</span>
-          <span style={{ textAlign: 'right' }}>${teamSalaryBefore}</span>
-          <span style={{ textAlign: 'right', color: teamSalaryAfter > 1000 ? 'var(--kff-red)' : 'var(--kff-green)', fontWeight: 700 }}>${teamSalaryAfter}</span>
-          <span>Total Years</span>
-          <span style={{ textAlign: 'right' }}>{teamYearsBefore}</span>
-          <span style={{ textAlign: 'right', color: teamYearsAfter > 65 ? 'var(--kff-red)' : 'var(--kff-green)', fontWeight: 700 }}>{teamYearsAfter}</span>
-        </div>
-      </div>
-    </div>
+    </PageShell>
   );
 }
 
-function rosterStatusBadge(status: Player['rosterStatus'], size: 'sm' | 'md' = 'sm') {
-  if (status === 'ACTIVE') return null;
-  const isTaxi = status === 'TAXI_SQUAD';
-  const label = isTaxi ? 'TAXI' : 'IR';
-  const color = isTaxi ? 'var(--kff-yellow)' : 'var(--kff-red)';
-  const bg = isTaxi ? 'rgba(255, 176, 32, 0.2)' : 'rgba(255, 77, 77, 0.2)';
-  const border = isTaxi ? 'rgba(255, 176, 32, 0.4)' : 'rgba(255, 77, 77, 0.4)';
-  const fontSize = size === 'sm' ? '0.55rem' : '0.6rem';
-  const padding = size === 'sm' ? '0.05rem 0.3rem' : '0.1rem 0.35rem';
-  return (
-    <span style={{
-      display: 'inline-block',
-      fontSize,
-      fontWeight: 700,
-      color,
-      background: bg,
-      border: `1px solid ${border}`,
-      borderRadius: '3px',
-      padding,
-      lineHeight: 1.2,
-      letterSpacing: '0.05em',
-      marginLeft: '0.35rem',
-      verticalAlign: 'middle',
-    }}>
-      {label}
-    </span>
-  );
-}
-
-function posColor(pos: string) {
-  switch (pos) {
-    case 'QB': return 'var(--kff-red)';
-    case 'RB': return 'var(--league-color)';
-    case 'WR': return 'var(--kff-green)';
-    case 'TE': return 'var(--kff-yellow)';
-    case 'PK': return 'var(--league-color)';
-    case 'Def': return 'var(--kff-violet)';
-    default: return '#888';
-  }
-}
-
-function TeamPanel({
-  team,
-  selectedPlayerIds,
-  selectedPickKeys,
-  onTogglePlayer,
-  onTogglePick,
-  label,
-}: {
-  team: Franchise;
-  selectedPlayerIds: Set<string>;
-  selectedPickKeys: Set<string>;
-  onTogglePlayer: (id: string) => void;
-  onTogglePick: (key: string) => void;
-  label: string;
-}) {
+function TeamPanel({ team, side, onChange }: { team: Franchise; side: Side; onChange: (s: Side) => void }) {
   const [showPicks, setShowPicks] = useState(false);
-  const sortedPlayers = useMemo(() => [...team.players].sort(positionSort), [team.players]);
-  const selectedPlayers = sortedPlayers.filter(p => selectedPlayerIds.has(p.id));
-  const selectedPicks = team.futurePicks.filter(p => selectedPickKeys.has(pickKey(p)));
-  const hasSelections = selectedPlayers.length > 0 || selectedPicks.length > 0;
+  const players = useMemo(() => [...team.players].sort(byPosition), [team]);
+  const { players: chosen, picks } = offer(team, side);
+  const togglePlayer = (id: string) => onChange({ ...side, players: toggled(side.players, id) });
+  const togglePick = (k: string) => onChange({ ...side, picks: toggled(side.picks, k) });
+  const chip = 'inline-flex min-h-11 cursor-pointer items-center gap-2 border-2 border-wheat bg-practice-olive px-3 py-1.5 text-left text-[0.9375rem] font-semibold text-white';
+  const row = 'grid cursor-pointer grid-cols-[1.25rem_1fr_3.25rem_2.25rem_3rem] items-center gap-x-2 px-3 py-2 md:gap-x-3 md:px-4';
 
   return (
-    <div style={{
-      background: 'rgba(20, 20, 31, 0.4)',
-      backdropFilter: 'blur(10px)',
-      borderRadius: '16px',
-      border: '2px solid rgba(138, 43, 226, 0.2)',
-      overflow: 'hidden',
-    }}>
-      <div style={{
-        background: 'linear-gradient(90deg, rgba(138, 43, 226, 0.6), rgba(138, 43, 226, 0.6))',
-        padding: '1rem 1.5rem',
-        borderBottom: '1px solid rgba(138, 43, 226, 0.2)',
-      }}>
-        <div style={{ fontSize: '0.7rem', color: 'rgba(241, 241, 251, 0.6)', fontWeight: 700, letterSpacing: '0.1em', marginBottom: '0.25rem' }}>
-          {label}
-        </div>
-        <h2 style={{
-          fontFamily: 'var(--font-display)',
-          fontSize: '1.25rem',
-          fontWeight: 900,
-          color: 'var(--kff-ink)',
-        }}>
-          {team.name}
-        </h2>
+    <section aria-label={team.name} className="min-w-0">
+      <h2 className="heading-4 break-words">{team.name} gives up</h2>
+      <div className="mt-3 flex min-h-11 flex-wrap items-center gap-2">
+        {chosen.length + picks.length === 0 && <p className="text-text-secondary">Nothing yet.</p>}
+        {chosen.map((p) => (
+          <button key={p.id} type="button" className={chip} onClick={() => togglePlayer(p.id)}><span className="sr-only">Remove </span>{p.name}<X size={15} aria-hidden className="shrink-0" /></button>
+        ))}
+        {picks.map((p) => (
+          <button key={pickKey(p)} type="button" className={chip} onClick={() => togglePick(pickKey(p))}><span className="sr-only">Remove </span>{pickLabel(p, team)}<X size={15} aria-hidden className="shrink-0" /></button>
+        ))}
       </div>
 
-      {hasSelections && (
-        <div style={{
-          padding: '1rem 1.5rem',
-          background: 'rgba(138, 43, 226, 0.05)',
-          borderBottom: '1px solid rgba(138, 43, 226, 0.2)',
-        }}>
-          <div style={{
-            fontSize: '0.75rem',
-            color: 'var(--league-color)',
-            fontWeight: 700,
-            letterSpacing: '0.1em',
-            marginBottom: '0.75rem',
-          }}>
-            TRADING AWAY
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-            {selectedPlayers.map(p => (
-              <button
-                key={p.id}
-                onClick={() => onTogglePlayer(p.id)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  padding: '0.3rem 0.7rem',
-                  background: 'rgba(138, 43, 226, 0.15)',
-                  border: '1px solid rgba(138, 43, 226, 0.4)',
-                  borderRadius: '9999px',
-                  color: 'var(--league-color)',
-                  fontSize: '0.8rem',
-                  cursor: 'pointer',
-                  fontFamily: 'var(--font-body)',
-                  fontWeight: 600,
-                }}
-              >
-                <span style={{ color: posColor(p.position), fontSize: '0.7rem', fontWeight: 700 }}>{p.position}</span>
-                {p.name}
-                {rosterStatusBadge(p.rosterStatus, 'md')}
-                <X style={{ width: '12px', height: '12px' }} />
-              </button>
-            ))}
-            {selectedPicks.map(p => (
-              <button
-                key={pickKey(p)}
-                onClick={() => onTogglePick(pickKey(p))}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  padding: '0.3rem 0.7rem',
-                  background: 'rgba(255, 176, 32, 0.15)',
-                  border: '1px solid rgba(255, 176, 32, 0.4)',
-                  borderRadius: '9999px',
-                  color: 'var(--kff-yellow)',
-                  fontSize: '0.8rem',
-                  cursor: 'pointer',
-                  fontFamily: 'var(--font-body)',
-                  fontWeight: 600,
-                }}
-              >
-                {pickLabel(p)}
-                <X style={{ width: '12px', height: '12px' }} />
-              </button>
-            ))}
-          </div>
+      <div className="mt-3 border-2 border-input">
+        <div aria-hidden className={`${row} cursor-default bg-table-head text-[0.875rem] font-bold text-table-head-foreground`}>
+          <span /><span>Player</span><span className="text-right">Salary</span><span className="text-right">Yrs</span><span className="text-right">Avg</span>
         </div>
-      )}
-
-      <div style={{ maxHeight: '500px', overflowY: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{
-              background: 'rgba(20, 20, 31, 0.4)',
-              color: 'rgba(241, 241, 251, 0.6)',
-              fontSize: '0.7rem',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-              position: 'sticky',
-              top: 0,
-              zIndex: 1,
-            }}>
-              <th style={{ padding: '0.6rem 1rem', textAlign: 'left', fontWeight: 700 }}>Player</th>
-              <th style={{ padding: '0.6rem 0.5rem', textAlign: 'center', fontWeight: 700 }}>Pos</th>
-              <th style={{ padding: '0.6rem 0.5rem', textAlign: 'center', fontWeight: 700 }}>Team</th>
-              <th style={{ padding: '0.6rem 0.5rem', textAlign: 'right', fontWeight: 700 }}>Salary</th>
-              <th style={{ padding: '0.6rem 0.5rem', textAlign: 'center', fontWeight: 700 }}>Yrs</th>
-              <th style={{ padding: '0.6rem 1rem', textAlign: 'right', fontWeight: 700 }}>AVG</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sortedPlayers.map(player => {
-              const selected = selectedPlayerIds.has(player.id);
-              return (
-                <tr
-                  key={player.id}
-                  onClick={() => onTogglePlayer(player.id)}
-                  style={{
-                    borderTop: '1px solid rgba(138, 43, 226, 0.08)',
-                    cursor: 'pointer',
-                    background: selected ? 'rgba(138, 43, 226, 0.1)' : 'transparent',
-                    transition: 'background-color 0.15s',
-                  }}
-                  onMouseEnter={e => { if (!selected) e.currentTarget.style.background = 'rgba(138, 43, 226, 0.1)'; }}
-                  onMouseLeave={e => { e.currentTarget.style.background = selected ? 'rgba(138, 43, 226, 0.1)' : 'transparent'; }}
-                >
-                  <td style={{
-                    padding: '0.6rem 1rem',
-                    color: selected ? 'var(--league-color)' : 'var(--kff-ink)',
-                    fontWeight: selected ? 700 : 500,
-                    fontSize: '0.875rem',
-                  }}>
-                    {selected && <span style={{ marginRight: '0.4rem' }}>✓</span>}
-                    {player.name}
-                    {rosterStatusBadge(player.rosterStatus)}
-                  </td>
-                  <td style={{
-                    padding: '0.6rem 0.5rem',
-                    textAlign: 'center',
-                    color: posColor(player.position),
-                    fontWeight: 700,
-                    fontSize: '0.75rem',
-                  }}>
-                    {player.position}
-                  </td>
-                  <td style={{
-                    padding: '0.6rem 0.5rem',
-                    textAlign: 'center',
-                    color: 'rgba(241, 241, 251, 0.6)',
-                    fontSize: '0.75rem',
-                  }}>
-                    {player.nflTeam}
-                  </td>
-                  <td style={{
-                    padding: '0.6rem 0.5rem',
-                    textAlign: 'right',
-                    color: selected ? 'var(--league-color)' : 'rgba(241, 241, 251, 0.8)',
-                    fontWeight: 600,
-                    fontSize: '0.8rem',
-                  }}>
-                    ${player.salary}
-                  </td>
-                  <td style={{
-                    padding: '0.6rem 0.5rem',
-                    textAlign: 'center',
-                    color: selected ? 'var(--league-color)' : 'rgba(241, 241, 251, 0.8)',
-                    fontWeight: 600,
-                    fontSize: '0.8rem',
-                  }}>
-                    {player.contractYear}
-                  </td>
-                  <td style={{
-                    padding: '0.6rem 1rem',
-                    textAlign: 'right',
-                    color: selected ? 'var(--league-color)' : 'rgba(241, 241, 251, 0.8)',
-                    fontWeight: 700,
-                    fontSize: '0.875rem',
-                  }}>
-                    {player.pointsAVG.toFixed(1)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      <div style={{ borderTop: '1px solid rgba(138, 43, 226, 0.2)' }}>
-        <button
-          onClick={() => setShowPicks(!showPicks)}
-          style={{
-            width: '100%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '0.75rem 1.5rem',
-            background: 'rgba(255, 176, 32, 0.05)',
-            border: 'none',
-            color: 'var(--kff-yellow)',
-            cursor: 'pointer',
-            fontFamily: 'var(--font-body)',
-            fontSize: '0.875rem',
-            fontWeight: 700,
-          }}
-        >
-          <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Plus style={{ width: '14px', height: '14px' }} />
-            DRAFT PICKS ({team.futurePicks.length})
-          </span>
-          <ChevronDown style={{
-            width: '16px',
-            height: '16px',
-            transform: showPicks ? 'rotate(180deg)' : 'none',
-            transition: 'transform 0.2s',
-          }} />
+        <ul className="relative max-h-[28rem] overflow-y-auto overscroll-contain">
+          {players.map((p, i) => {
+            const on = side.players.has(p.id);
+            return (
+              <li key={p.id} className={i ? 'border-t border-border' : ''}>
+                <label className={`${row} transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-ring ${on ? 'bg-practice-olive text-white' : 'hover:bg-surface-raised'}`}>
+                  <input type="checkbox" checked={on} onChange={() => togglePlayer(p.id)} className="sr-only" />
+                  <span aria-hidden className={`grid size-5 place-items-center border-2 ${on ? 'border-wheat' : 'border-input'}`}>{on && <Check size={14} strokeWidth={3} />}</span>
+                  <span className="min-w-0">
+                    <span className="block break-words font-semibold leading-snug">{p.name}</span>
+                    <span className={`block text-[0.875rem] ${on ? '' : 'text-text-secondary'}`}>{p.position} {p.nflTeam}{statusLabel(p) && `, ${statusLabel(p)}`}</span>
+                  </span>
+                  <span className="num text-right"><span className="sr-only">, salary </span>{dollars(p.salary)}</span>
+                  <span className="num text-right"><span className="sr-only">, years </span>{p.contractYear}</span>
+                  <span className="num text-right font-semibold"><span className="sr-only">, average </span>{p.pointsAVG.toFixed(1)}</span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+        <button type="button" aria-expanded={showPicks} onClick={() => setShowPicks((v) => !v)} className="flex h-12 w-full cursor-pointer items-center justify-between border-t-2 border-input px-3 font-bold transition-colors duration-150 hover:bg-surface-raised focus-visible:-outline-offset-2 md:px-4">
+          <span>Draft picks <span className="num font-normal text-text-secondary">{team.futurePicks.length}</span></span>
+          <ChevronDown size={20} aria-hidden className={`text-link transition-transform duration-150 motion-reduce:transition-none ${showPicks ? 'rotate-180' : ''}`} />
         </button>
         {showPicks && (
-          <div style={{ padding: '0 1.5rem 1rem' }}>
-            {team.futurePicks.length === 0 ? (
-              <p style={{ color: 'rgba(241, 241, 251, 0.5)', fontSize: '0.8rem', padding: '0.5rem 0' }}>
-                No future draft picks available
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-                {team.futurePicks.map(pick => {
-                  const key = pickKey(pick);
-                  const selected = selectedPickKeys.has(key);
-                  return (
-                    <button
-                      key={key}
-                      onClick={() => onTogglePick(key)}
-                      style={{
-                        padding: '0.3rem 0.7rem',
-                        background: selected ? 'rgba(255, 176, 32, 0.2)' : 'rgba(20, 20, 31, 0.3)',
-                        border: `1px solid ${selected ? 'rgba(255, 176, 32, 0.5)' : 'rgba(255, 176, 32, 0.15)'}`,
-                        borderRadius: '6px',
-                        color: selected ? 'var(--kff-yellow)' : 'rgba(241, 241, 251, 0.6)',
-                        cursor: 'pointer',
-                        fontFamily: 'var(--font-body)',
-                        fontSize: '0.75rem',
-                        fontWeight: 600,
-                      }}
-                    >
-                      {selected && '✓ '}{pickLabel(pick)}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+          <div className="flex flex-wrap gap-2 border-t border-border p-3 md:p-4">
+            {team.futurePicks.length === 0 && <p className="text-text-secondary">No future picks.</p>}
+            {team.futurePicks.map((p) => {
+              const k = pickKey(p);
+              const on = side.picks.has(k);
+              return (
+                <button key={k} type="button" aria-pressed={on} onClick={() => togglePick(k)} className={on ? chip : 'inline-flex min-h-11 cursor-pointer items-center border-2 border-input px-3 py-1.5 text-left text-[0.9375rem] font-semibold transition-colors duration-150 hover:bg-surface-raised'}>
+                  {on && <Check size={15} aria-hidden className="shrink-0" />}{pickLabel(p, team)}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
+    </section>
+  );
+}
+
+function Analysis({ a, b, offerA, offerB }: { a: Franchise; b: Franchise; offerA: Offer; offerB: Offer }) {
+  if (offerA.count + offerB.count === 0) return null;
+  const sum = offerA.value + offerB.value;
+  const share = sum > 0 ? (offerA.value / sum) * 100 : 50; // share of the value team A gives up
+  const winner = (share > 50 ? b : a).name.trim(); // gets more than it gives
+  const verdict = share >= 40 && share <= 60 ? 'Balanced' : share >= 30 && share <= 70 ? `Slight edge to ${winner}` : `Lopsided toward ${winner}`;
+  const Icon = verdict === 'Balanced' ? Equal : Scale;
+
+  return (
+    <section aria-labelledby="analysis" className="mt-12">
+      <h2 id="analysis" className="heading-3 border-b-[3px] border-divider pb-2">Trade analysis</h2>
+      <p role="status" className="mt-5 flex items-center gap-2.5 text-xl font-bold"><Icon size={22} aria-hidden className="shrink-0 text-projected" /> {verdict}</p>
+      <div aria-hidden className="mt-3 flex h-5 border-2 border-input">
+        <div className="bg-wheat transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${share}%` }} />
+        <div className="flex-1 bg-practice-olive" />
+      </div>
+      <div className="num mt-2 flex justify-between gap-6 text-[0.9375rem] text-text-secondary">
+        <span>{a.name.trim()} gives {share.toFixed(1)}%</span>
+        <span className="text-right">{b.name.trim()} gives {(100 - share).toFixed(1)}%</span>
+      </div>
+      <div className="mt-8 grid gap-10 lg:grid-cols-2 lg:gap-8">
+        <Summary team={a} gives={offerA} gets={offerB} />
+        <Summary team={b} gives={offerB} gets={offerA} />
+      </div>
+      <p className="mt-8 max-w-[70ch] text-pretty text-[0.9375rem] text-text-secondary">
+        Player value is the {SEASON} weekly scoring average. Pick values are estimates. Cap totals leave out penalties for cut
+        players, so check MFL before you agree to anything close.
+      </p>
+    </section>
+  );
+}
+
+function Summary({ team, gives, gets }: { team: Franchise; gives: Offer; gets: Offer }) {
+  const cap = capImpact(team, gives, gets);
+  const cells = 'px-3 py-2 md:px-4';
+  const lines = [
+    ['Weekly value', gives.value.toFixed(1)],
+    ['Season points', total(gives.players, (p) => p.pointsYTD).toFixed(1)],
+    ['Salary', dollars(total(gives.players, (p) => p.salary))],
+    ['Contract years', total(gives.players, (p) => p.contractYear)],
+  ];
+  const caps = [
+    { label: 'Salary', before: dollars(cap.salary), after: dollars(cap.salaryAfter), over: cap.salaryAfter - SALARY_CAP, overText: dollars(cap.salaryAfter - SALARY_CAP), limit: dollars(SALARY_CAP) },
+    { label: 'Years', before: cap.years, after: cap.yearsAfter, over: cap.yearsAfter - YEARS_CAP, overText: String(cap.yearsAfter - YEARS_CAP), limit: String(YEARS_CAP) },
+  ];
+  return (
+    <div className="min-w-0">
+      <h3 className="heading-5 break-words">{team.name} gives up</h3>
+      <ul className="mt-3 border-2 border-input">
+        {gives.count === 0 && <li className={`${cells} text-text-secondary`}>Nothing yet.</li>}
+        {gives.players.map((p) => (
+          <li key={p.id} className={`${cells} flex justify-between gap-3 border-b border-border`}>
+            <span className="min-w-0"><span className="font-semibold">{p.name}</span> <span className="text-[0.9375rem] text-text-secondary">{p.position}, {dollars(p.salary)}, {p.contractYear} yr{statusLabel(p) && `, ${statusLabel(p)}`}</span></span>
+            <span className="num font-semibold">{p.pointsAVG.toFixed(1)}</span>
+          </li>
+        ))}
+        {gives.picks.map((p) => (
+          <li key={pickKey(p)} className={`${cells} flex justify-between gap-3 border-b border-border`}>
+            <span className="min-w-0 font-semibold">{pickLabel(p, team)}</span><span className="num font-semibold"><span className="sr-only">about </span>~{pickValue(p)}</span>
+          </li>
+        ))}
+        {lines.map(([k, v], i) => (
+          <li key={k} className={`${cells} flex justify-between gap-3 ${i === 0 ? 'text-lg font-bold' : 'py-1 text-text-secondary md:py-1'}`}><span>{k}</span><span className="num">{v}</span></li>
+        ))}
+      </ul>
+      <table className="mt-4 w-full border-2 border-input">
+        <caption className="sr-only">{team.name} caps before and after the trade</caption>
+        <thead className="bg-table-head text-[0.9375rem] text-table-head-foreground">
+          <tr><th scope="col" className={`${cells} text-left`}>Cap</th><th scope="col" className={`${cells} text-right`}>Before</th><th scope="col" className={`${cells} text-right`}>After</th><th scope="col" className={`${cells} text-right`}>Limit</th></tr>
+        </thead>
+        <tbody>
+          {caps.map((c) => (
+            <tr key={c.label} className="border-t border-border align-top">
+              <th scope="row" className={`${cells} text-left font-semibold`}>{c.label}</th>
+              <td className={`${cells} num text-right text-text-secondary`}>{c.before}</td>
+              <td className={`${cells} num text-right font-bold ${c.over > 0 ? 'text-destructive-text' : ''}`}>{c.after}{c.over > 0 && <span className="block text-[0.875rem]">Over by {c.overText}</span>}</td>
+              <td className={`${cells} num text-right text-text-secondary`}>{c.limit}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -2,14 +2,15 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { AlertOctagon, Check, ChevronDown, Copy, RefreshCw } from 'lucide-react';
+import { AlertOctagon, Check, ChevronDown, Copy, RefreshCw, Search } from 'lucide-react';
 import { LEAGUES, getLeague } from '../../../lib/leagues';
 import { copyText, formatFetched } from '../kff/SheetTools';
 import { Button } from '../ui/button';
+import { Input } from '../ui/input';
 import { SiteFooter } from './SiteFooter';
 import { LeagueTabs, SiteHeader, SiteTabBar } from './SiteNav';
 
-/** Parts shared by the per-league data pages: /draft-order, /standings, /rosters. */
+/** Parts shared by the per-league data pages (/draft-order, /standings, /rosters) and the league tools. */
 export type LeaguePageKey = 'draft-order' | 'standings' | 'rosters';
 
 export function useLeagueCode() {
@@ -17,8 +18,8 @@ export function useLeagueCode() {
   return { code, known: !!getLeague(code), CODE: code.toUpperCase() };
 }
 
-/** Loads one league's JSON. A failed refresh keeps the data already on screen. */
-export function useLeagueData<T>(page: LeaguePageKey, code: string, known: boolean) {
+/** Loads JSON from one of our routes. A failed refresh keeps the data already on screen. */
+export function useApi<T>(url: string, enabled = true) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -26,7 +27,7 @@ export function useLeagueData<T>(page: LeaguePageKey, code: string, known: boole
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/${page}/${code}`, { cache: 'no-store' });
+      const res = await fetch(url, { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok || json.error) throw new Error(json.error || 'No response from MFL');
       setData(json);
@@ -37,16 +38,18 @@ export function useLeagueData<T>(page: LeaguePageKey, code: string, known: boole
       setIsLoading(false);
       setRefreshing(false);
     }
-  }, [page, code]);
+  }, [url]);
 
   useEffect(() => {
-    if (known) load();
+    if (enabled) load();
     else setIsLoading(false);
-  }, [known, load]);
+  }, [enabled, load]);
 
   const refresh = () => { setRefreshing(true); load(); };
   return { data, error, isLoading, refreshing, load, refresh };
 }
+
+export const useLeagueData = <T,>(page: LeaguePageKey, code: string, known: boolean) => useApi<T>(`/api/${page}/${code}`, known);
 
 export function PageShell({ children }: { children: React.ReactNode }) {
   return (
@@ -75,8 +78,8 @@ export function UnknownLeague({ page, code }: { page: LeaguePageKey; code: strin
 
 export interface Fact { label: string; value: React.ReactNode }
 
-/** Crest, title and the facts box, then the league's tabs. */
-export function LeagueTitle({ page, code, title, teams, facts }: { page: LeaguePageKey; code: string; title: string; teams?: number; facts?: Fact[] }) {
+/** Crest, title and the facts box, then the league's tabs. Tools have no tab of their own, so they leave `page` out. */
+export function LeagueTitle({ page, code, title, teams, facts }: { page?: LeaguePageKey; code: string; title: string; teams?: number; facts?: Fact[] }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5">
@@ -98,7 +101,7 @@ export function LeagueTitle({ page, code, title, teams, facts }: { page: LeagueP
           </dl>
         )}
       </div>
-      <div className="mt-5"><LeagueTabs league={code} active={page} /></div>
+      <div className="mt-5"><LeagueTabs league={code} active={page ?? ''} /></div>
     </>
   );
 }
@@ -136,13 +139,40 @@ export function LoadFailed({ what, error, refreshing, onRetry }: { what: string;
 }
 
 /** A refresh failed, but older data is still on screen. */
-export function RefreshFailed({ what, error, fetchedAt }: { what: string; error: string | null; fetchedAt: string }) {
+export function RefreshFailed({ what, error, fetchedAt }: { what: string; error: string | null; fetchedAt?: string }) {
   if (!error) return null;
   return (
     <p role="alert" className="mt-4 flex items-start gap-2 font-semibold text-destructive-text">
       <AlertOctagon size={18} aria-hidden className="mt-0.5 shrink-0" />
-      <span>The refresh failed, so {what} from {formatFetched(fetchedAt)}. {error}</span>
+      <span>The refresh failed, so {what}{fetchedAt ? ` from ${formatFetched(fetchedAt)}` : ''}. {error}</span>
     </p>
+  );
+}
+
+export function SearchField({ id, label, placeholder, value, onChange }: { id: string; label: string; placeholder: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-[0.875rem] font-semibold text-text-secondary">{label}</label>
+      <div className="relative">
+        <Search size={17} aria-hidden className="pointer-events-none absolute left-3 top-3.5 text-muted-foreground" />
+        <Input id={id} type="search" autoComplete="off" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} className="pl-9" />
+      </div>
+    </div>
+  );
+}
+
+/** A box of labeled numbers. `bad` numbers also need words saying what is wrong. */
+export function Figures({ items }: { items: { label: string; value: React.ReactNode; note?: string; bad?: boolean }[] }) {
+  return (
+    <dl className="grid grid-cols-2 gap-0.5 border-2 border-input bg-input lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none">
+      {items.map((f) => (
+        <div key={f.label} className="bg-background px-3 py-2.5 md:px-4">
+          <dt className="text-[0.875rem] text-text-secondary">{f.label}</dt>
+          <dd className={`num text-xl font-bold ${f.bad ? 'text-destructive-text' : ''}`}>{f.value}</dd>
+          {f.note && <dd className={`num text-[0.875rem] ${f.bad ? 'font-semibold text-destructive-text' : 'text-muted-foreground'}`}>{f.note}</dd>}
+        </div>
+      ))}
+    </dl>
   );
 }
 
