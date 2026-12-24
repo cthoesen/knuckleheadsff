@@ -25,11 +25,12 @@ export function keeperTerms(p: KeeperInput): KeeperTerms {
   const drafted = parseInt(p.acquired, 10) || 0;
   if (!drafted) return { eligible: false, reason: 'Undrafted' };
   if (drafted <= 5) return { eligible: false, reason: 'Round 1 to 5 pick' };
-  // Same round as last season only while he has never been promoted. After
-  // that the next season is his first keeper year: time on taxi uses no years.
-  if (p.isTaxi) return { eligible: true, round: drafted, up: 0, years: 3 };
-  const years = p.contractYear && !p.contractInfo.startsWith('TS') ? p.contractYear - 1 : 3;
+  // Years run down every season, on taxi or not (commissioner's ruling, Dec 2026).
+  const years = p.contractYear ? p.contractYear - 1 : 3;
   if (years <= 0) return { eligible: false, reason: 'Out of keeper years' };
-  const up = 5 - years;
+  // A player who has never been promoted keeps his round. Promoted since last
+  // season ("TS" but off taxi): the first-year 2 rounds, as in the Article VIII
+  // example, however many years he has left.
+  const up = p.isTaxi ? 0 : p.contractInfo.startsWith('TS') ? 2 : 5 - years;
   return { eligible: true, round: Math.max(1, drafted - up), up, years };
 }

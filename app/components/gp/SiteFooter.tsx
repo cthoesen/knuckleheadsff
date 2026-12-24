@@ -22,7 +22,7 @@ export function SiteFooter() {
                 </a>
               </li>
             ))}
-            <li><a href="/gallery" className="inline-flex h-11 items-center font-bold text-link hover:text-link-hover hover:underline hover:underline-offset-4">Gallery</a></li>
+            <li><a href="/gallery" className="inline-flex h-11 items-center font-bold text-link hover:text-link-hover hover:underline hover:underline-offset-4">Wall of Fame</a></li>
           </ul>
         </nav>
       </div>

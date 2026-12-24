@@ -159,8 +159,8 @@ export default function BSBKeeperPage() {
           <li>Players can be kept for 3 years in a row.</li>
           <li>Undrafted players and anyone picked in rounds 1 to 5 can&apos;t be kept.</li>
           <li>Teams can keep {MAX_ACTIVE_KEEPERS + MAX_TAXI_KEEPERS} at most, and only {MAX_ACTIVE_KEEPERS} of them from the active roster. The other {MAX_TAXI_KEEPERS} spots are for taxi players only.</li>
-          <li>A player who has never left taxi, and starts the new season there, costs the same round as last year. Once he&apos;s promoted, he moves up like any other keeper.</li>
-          <li>Time on taxi doesn&apos;t use up keeper years.</li>
+          <li>A player who has never left taxi, and starts the new season there, costs the same round as last year. Once he&apos;s promoted, he moves up 2 rounds the next season.</li>
+          <li>Keeper years count down every season, including seasons spent on taxi.</li>
           <li>If two of your keepers land on the same round, one moves up to your next open round. The rounds here don&apos;t include that.</li>
         </ul>
       </section>

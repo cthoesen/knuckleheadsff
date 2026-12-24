@@ -51,13 +51,13 @@ export function useApi<T>(url: string, enabled = true) {
 
 export const useLeagueData = <T,>(page: LeaguePageKey, code: string, known: boolean) => useApi<T>(`/api/${page}/${code}`, known);
 
-export function PageShell({ children }: { children: React.ReactNode }) {
+export function PageShell({ children, section = 'tools' }: { children: React.ReactNode; section?: 'tools' | 'history' }) {
   return (
     <>
-      <SiteHeader active="tools" />
+      <SiteHeader active={section} />
       <main id="main" className="mx-auto max-w-page px-4 pb-14 pt-5 md:px-8 md:pb-16 md:pt-8">{children}</main>
       <SiteFooter />
-      <SiteTabBar active="tools" />
+      <SiteTabBar active={section} />
     </>
   );
 }
