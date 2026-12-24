@@ -32,7 +32,9 @@ export async function GET(request: Request) {
       urlBase = 'https://knuckleheadsff.com/images/shared/cards';
     }
 
-    const files = fs.readdirSync(cardsDir);
+    // The ignore comment stops the build from bundling all of public/ with this
+    // route; next.config.js (outputFileTracingIncludes) adds the card folders.
+    const files = fs.readdirSync(/* turbopackIgnore: true */ cardsDir);
 
     // Serve resized/re-encoded variants via Vercel's image optimizer instead
     // of the raw source files — the originals are ~1300px wide and ~215 KB

@@ -3,6 +3,14 @@ const nextConfig = {
   // Image optimizer is used by /api/slider-images to serve resized card
   // variants to the MFL league homepages (no next/image components in-app).
 
+  // /api/slider-images lists these folders at runtime, so they must ship with it.
+  outputFileTracingIncludes: {
+    '/api/slider-images': [
+      './public/images/shared/cards/**/*',
+      './public/images/league/*/cards/**/*',
+    ],
+  },
+
   async headers() {
     return [
       {
