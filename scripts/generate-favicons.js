@@ -1,15 +1,14 @@
 #!/usr/bin/env node
 /**
- * Generates the site favicons from the brand logo SVG.
+ * Generates the site and league favicons.
  *
- * Run after changing public/images/shared/icons/knuckleheads-logo.svg:
+ * Run after changing any source file below:
  *   npm run favicons
  *
- * The source logo is tall (viewBox 65.65 x 99) and has no background. Favicons
- * are square, so the logo is centred on a square brand-yellow tile: at 16px on
- * a dark tab bar a transparent background makes the dark cap disappear, leaving
- * a floating skull. The yellow tile keeps the silhouette readable in both
- * light and dark browser themes.
+ * Site icons come from two square SVGs in public/images/shared/icons/favicons/,
+ * used exactly as drawn, background included:
+ *   favicon-site.svg        browser tabs; must stay readable at 16px
+ *   favicon-site-touch.svg  phone home screens
  *
  * Site outputs use Next.js App Router file conventions, so the <link> tags are
  * generated automatically — no manual metadata.icons entry needed:
@@ -33,10 +32,9 @@ const sharp = require('sharp');
 const ROOT = path.join(__dirname, '..');
 const SRC = path.join(ROOT, 'public/images/shared/icons/knuckleheads-logo.svg');
 const APP = path.join(ROOT, 'app');
-// Optional per-league logos: favicon-kkl.svg, favicon-kdl.svg, ...
-const LEAGUE_SRC_DIR = path.join(ROOT, 'public/images/shared/icons/favicons');
+// Site icons, plus optional per-league logos: favicon-kkl.svg, favicon-kdl.svg, ...
+const ICON_SRC_DIR = path.join(ROOT, 'public/images/shared/icons/favicons');
 
-const BRAND_YELLOW = '#fee816';
 const LEAGUES = ['kkl', 'kdl', 'mmh', 'bsb'];
 const CANVAS = 100; // icon.svg viewBox units
 const INSET = 0.84; // fraction of the tile the logo occupies
@@ -106,28 +104,27 @@ const ICO_SIZES = [16, 32, 48];
 const render = (svg, size) =>
   sharp(Buffer.from(svg), { density: 900 }).resize(size, size).png().toBuffer();
 
-async function writeSet(svg, icoPath, applePath) {
+async function writeSet(svg, icoPath, applePath, appleSvg = svg) {
   const pngs = await Promise.all(
     ICO_SIZES.map(async (size) => ({ size, data: await render(svg, size) }))
   );
   fs.writeFileSync(icoPath, encodeIco(pngs));
-  fs.writeFileSync(applePath, await render(svg, 180));
+  fs.writeFileSync(applePath, await render(appleSvg, 180));
   console.log(`${path.relative(ROOT, icoPath)} (${ICO_SIZES.join('/')})`);
   console.log(`${path.relative(ROOT, applePath)} (180)`);
 }
 
 (async () => {
-  const source = fs.readFileSync(SRC, 'utf8');
-
-  const siteSvg = buildSquareSvg(source, BRAND_YELLOW, path.relative(ROOT, SRC));
+  const siteSvg = fs.readFileSync(path.join(ICON_SRC_DIR, 'favicon-site.svg'), 'utf8');
+  const touchSvg = fs.readFileSync(path.join(ICON_SRC_DIR, 'favicon-site-touch.svg'), 'utf8');
   fs.writeFileSync(path.join(APP, 'icon.svg'), siteSvg);
   console.log('app/icon.svg');
-  await writeSet(siteSvg, path.join(APP, 'favicon.ico'), path.join(APP, 'apple-icon.png'));
+  await writeSet(siteSvg, path.join(APP, 'favicon.ico'), path.join(APP, 'apple-icon.png'), touchSvg);
 
   for (const league of LEAGUES) {
     const fill = leaguePrimary(league);
     const dir = path.join(ROOT, 'public/images/league', league);
-    const own = path.join(LEAGUE_SRC_DIR, `favicon-${league}.svg`);
+    const own = path.join(ICON_SRC_DIR, `favicon-${league}.svg`);
     const srcPath = fs.existsSync(own) ? own : SRC;
     console.log(`\n${league.toUpperCase()} ${fill}  logo: ${path.relative(ROOT, srcPath)}`);
     await writeSet(

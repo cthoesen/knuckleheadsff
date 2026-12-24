@@ -1,98 +1,119 @@
+---
+name: Knuckleheads Fantasy Football
+description: Game Program. An old game-day program on the outside, a clean scorecard on the inside.
+colors:
+  newsprint: "#f1e7d0"
+  press-ink: "#231a14"
+  vermilion: "#b93a1e"
+  practice-olive: "#5f6439"
+  wheat: "#ddb468"
+  dark-background: "#1e1713"
+  dark-card: "#2a211b"
+  dark-raised: "#372b23"
+  dark-input-border: "#94806d"
+  dark-text-secondary: "#cfc1aa"
+  dark-text-muted: "#b3a48f"
+  success-on-dark: "#b7c784"
+  danger: "#a3134f"
+  danger-text-on-dark: "#ff9cc0"
+typography:
+  heading:
+    fontFamily: "Pridi, Rockwell, serif"
+    fontWeight: 700
+    letterSpacing: "0.045em"
+  body:
+    fontFamily: "Public Sans, Helvetica Neue, Arial, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.5
+rounded:
+  none: "0"
+components:
+  button-primary:
+    backgroundColor: "{colors.vermilion}"
+    textColor: "#ffffff"
+    rounded: "{rounded.none}"
+    height: "44px"
+    padding: "0 20px"
+  button-primary-hover:
+    backgroundColor: "#9c2e15"
+  input:
+    backgroundColor: "{colors.dark-card}"
+    textColor: "{colors.newsprint}"
+    rounded: "{rounded.none}"
+    height: "44px"
+---
+
 # DESIGN.md
 
-Source of truth for knuckleheadsff.com. Real values live in `styles.css` → `tokens/`.
-When in doubt, use a token, not a raw value.
+Source of truth for knuckleheadsff.com. Tokens live in `app/game-program.css`, adapted from the approved
+Claude Design export. Use a token, not a raw value.
 
-## Brand & voice
-- For: members of the four leagues (KKL, KDL, MMH, BSB) + the commissioner.
-- Feeling in 3 words: **arcade, electric, cocky.** (retro arcade × cyberpunk)
-- Voice: confident trash-talking commissioner. Short, declarative, fragments OK.
-  Periods as drumbeats — "Four leagues. One hub. Zero excuses."
-- Person: speak to "you" / "the league"; the commissioner is third person.
-- Casing: Title Case or ALL-CAPS arcade labels for headers; sentence case for body.
-- Numbers always read like a HUD readout (W12 · 9-3 · $184 CAP).
-- No emoji. Unicode arcade glyphs OK as accents: ▸ ◂ ● ◆ ✦ ★ ▮.
+**Moving over page by page.** A page has the new look when its route is wrapped in `<GameProgram>`
+(`app/components/gp/GameProgram.tsx`). So far: `/draft-order/*`. Every other page still uses the old arcade
+tokens in `app/globals.css` and `app/components/kff/`. Don't build anything new on those, and don't mix the
+two on one page. The MFL skins in `public/css/` are separate and not covered here.
 
-## Color
-Near-black CRT ground; saturated neon hues used as *light*, never large flat fields.
-One league hue dominates per surface; the rest are small accents.
+## Overview
 
-Ground & ink
-- `--bg-base` background → `#0D0D16`
-- `--bg-deep` deepest / cabinet → `#07070C`
-- `--surface-card` raised surface → `#14141F`
-- `--surface-inset` inset / header → `#1C1C2B`
-- `--border-hairline` → `#2A2A3D`
-- `--text-heading` → `#F3F3FB`
-- `--text-body` → `#A8A8C2`
-- `--text-muted` → `#6C6C86`
-- text on bright fills → `#07070C`
+- Vintage football first, sports tech second: a screen-printed program that holds a very good stats tool.
+- Voice: a cocky commissioner who has read every line of the bylaws. Short and funny in headlines and empty
+  states; plain and exact about money, rules, deadlines and errors.
+- The homepage is light. Tools and league hubs are dark, under the same cream header.
+- The four leagues share one palette. Crests, names and codes tell them apart, never color.
 
-Accents (one per role)
-- `--color-primary` electric lemon (site, non-league) → `#FFE920`
-- KKL secondary / azure → `#1FB6FF`
-- KDL accent / violet → `#8A2BE2`
-- MMH quaternary / jade → `#38E66B`
-- BSB tertiary / racing red → `#FF3B4E`
+## Colors
 
-Theming: wrap a subtree in `.league-kkl|kdl|mmh|bsb`; components read `--league-color`.
-Status maps onto hues: success=green, warning=yellow, danger=red, info=azure.
+- **Vermilion** is the brand: primary button, active navigation, header rule, large light-mode headings. On
+  dark it is for fills and rules, never small text. It never means something is wrong.
+- **Wheat** is the accent on dark: links, focus rings, active tabs, group dividers, "Projected".
+- **Practice Olive** fills stitched league patches and the active filter. Small text on it is Newsprint or
+  white, never Wheat.
+- **Flag Berry** (`destructive`) is the only error color. Use `destructive-text` for words on dark.
+- `success` is a light olive for good news such as "Alive".
+- Every status has an icon and words. Color is only the third signal.
 
 ## Typography
-- Pixel / arcade labels: **Press Start 2P** (`--font-pixel`) — short labels only, uppercase, its own `--pixel-*` scale (8–36px). Never body, never glow behind dense text.
-- Headings: **Orbitron** (`--font-display`) — weight 700–900, uppercase, `--tracking-wide`+.
-- Body / UI: **Rajdhani** (`--font-body`) — weight 500, base **17px** (it reads small).
-- Numbers / stats: **Share Tech Mono** (`--font-mono`) — every figure, record, cap, count.
-- Size scale: 11 · 13 · 15 · 17 · 20 · 24 · 32 · 44 · 60 · 80 (`--text-2xs`…`--text-5xl`).
-- Line length cap: ~**560px** for paragraphs/taglines (keep them to one or two lines).
 
-## Spacing & layout
-- 8px grid: 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 · 96 · 128 (`--space-1`…`--space-10`).
-- No odd one-off values; snap to the scale.
-- Max content width 1200–1400px (`--container-lg` / `--container-xl`), centered.
-- Section vertical rhythm: 64–96px top/bottom (`--space-8` / `--space-9`).
-- Whitespace: generous and dark — let the neon edges breathe, don't crowd.
+- **Pridi** for headings and the wordmark, through `heading-hero` and `heading-1` to `heading-6`. They set the
+  letter spacing for each size and turn kerning and ligatures off, so don't restyle them by hand.
+- **Public Sans** for everything else, including buttons, labels and tables.
+- Numbers use the `num` utility (tabular figures). No monospace.
+- Prose stays near `max-w-[56ch]`, about 75 characters.
 
-## Shape & elevation
-- Radii are tight: default chamfer `--radius-xs` 2px; then 4 / 6 / 10px. Pills only for tags.
-- Borders are load-bearing: 2px, league-colored. Most surfaces are defined by their
-  glowing **edge**, not by fill.
-- Signature surface = the **pixel frame**: 2px league border with chamfered corners
-  (`.kff-pixel-frame` / `PixelFrame`) + a neon halo.
-- Two shadow systems, kept separate:
-  - **Neon glow** (`--glow-sm/md/lg`, tinted to `--league-color`) = the "powered-on"
-    signal — on text, borders, active controls. NOT behind dense pixel text.
-  - **Elevation** (`--shadow-1/2/3`, cool/deep) = real stacking only (modals, menus).
-- Cards also carry an inner CRT vignette (`--crt-vignette`).
+## Layout
 
-## Motion
-- Easing: presses `--ease-snap` cubic-bezier(.2,.9,.3,1); entrances `--ease-out` cubic-bezier(.22,1,.36,1).
-- Speed: 120 / 200 / 360ms (`--dur-fast/base/slow`). Snappy, mechanical — never floaty.
-- Allowed to animate: glow intensity (sm→lg) on hover, a 2px `translateY` press,
-  border/text brighten, blinking "INSERT COIN" (`.kff-blink`), pulse on live items
-  (`.kff-pulse`), slow CRT sweep (`.kff-crt-sweep`).
-- No infinite decorative loops on content. Always honor `prefers-reduced-motion`.
+- Content is `max-w-page` (84rem) with 16px side padding on phones and 32px from `md`.
+- Phones get `SiteTabBar`: Home, Leagues, Tools, History, the same on every page. League links go in
+  `LeagueTabs` under the page header.
+- Wide tables become a list below `lg`: the columns people came for on top, the rest on a second line. No
+  sideways scrolling.
+- On phones the data comes before the explanation.
+
+## Elevation & Depth
+
+- Flat. Borders and rules do the separating: 2px `input` around tables and controls, 1px `border` between rows.
+- `shadow-plate`, the solid vermilion offset, is only for the homepage hero plate.
+- Halftone goes on the hero plate and empty states, never behind table text or fields.
+
+## Shapes
+
+- Square corners everywhere.
+- The stitched wheat border is only for league hub headers and homepage league cards.
 
 ## Components
-- **Buttons** — Orbitron uppercase, 2px border, `--radius-xs`. Variants: `primary`
-  (yellow fill), `league` (solid league hue), `secondary` (league outline), `ghost`
-  (neutral). Sizes sm/md/lg. Hover = glow steps up; press = nudge 2px down; disabled =
-  muted, no glow, `not-allowed`.
-- **Cards** — `Card`: dark surface, hairline border that lights to the league hue + lifts
-  on hover. `PixelFrame`: the chamfered cabinet bezel for hero/feature panels.
-  `LeagueCard`: full-width header (code + tool-count `Badge` + name + tagline) → featured
-  pixel "PLAYER SELECT" portrait → Hub + MFL buttons. No tool pills, no per-user data.
-- **Inputs** — terminal style: mono text, inset surface, hairline border that lights to
-  the league hue with a glow on focus; error state turns red. Label in Orbitron caps.
-- **Badge** (pixel-font count/status, e.g. "3 TOOLS") · **Tag** (Rajdhani pill) ·
-  **Stat** (mono value + pixel label). Pixel art always `image-rendering: pixelated`.
 
-## Bans
-- No emoji.
-- No glow behind dense or small text (pixel labels, league abbreviations, body).
-- No large flat fields of accent color — color is light, used on edges/glows/small fills.
-- No soft mesh/blurred gradient backgrounds; grounds are near-black + grid + scanlines.
-- No rounded-corner cards with a single colored left border.
-- No photographic imagery; pixel-art sprites only.
-- No per-user / per-owner data on shared pages (e.g. season records).
-- No Inter, Roboto, or Arial. No bluish-purple "AI" gradients.
+- `app/components/ui/`: shadcn/ui parts restyled for this system. Add more with `npx shadcn add <name>`, then
+  remove shadows and match the 2px borders and 44px height.
+- `app/components/gp/`: `GameProgram`, `SiteHeader`, `SiteTabBar`, `LeagueTabs`.
+- Table header is Newsprint with ink text. Rows are 44px with a `surface-raised` hover. Numbers align right.
+- Every data page needs loading, empty, failed, and "refresh failed, showing older data" states.
+
+## Do's and Don'ts
+
+- Do use the logo files in `public/images/brand/` as they are. Never redraw them.
+- Do use `kff-logo.svg` by default, `-detailed` only when large, `-one-dark` on dark and `-one-light` on light.
+- Don't use pixel art, neon, glow, scanlines or per-league colors.
+- Don't add other skulls, or crowns beyond the ones in the crests.
+- Don't use NFL marks as decoration, or anything that suggests betting.
+- Don't use emoji as icons. Icons come from lucide.

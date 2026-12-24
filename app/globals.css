@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./game-program.css";
 
 :root {
   background-color: #0d0d16;
