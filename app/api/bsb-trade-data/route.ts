@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { mflExport } from '@/lib/mfl';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,19 +8,10 @@ export const dynamic = 'force-dynamic';
 const SEASON_YEAR = '2026';
 const LEAGUE_ID = '62908';
 
-const API_BASE = `https://api.myfantasyleague.com/${SEASON_YEAR}/export`;
-
-async function mflFetch(type: string, extraParams = '') {
-  const url = `${API_BASE}?TYPE=${type}&L=${LEAGUE_ID}&JSON=1${extraParams}`;
-  const res = await fetch(url, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-    },
-    next: { revalidate: 300 } // 5-minute cache to avoid rate limiting (6 API calls)
-  });
-  if (!res.ok) throw new Error(`MFL ${type} fetch failed: ${res.status}`);
-  return res.json();
-}
+// BSB has been private since 2026: without the league's API key MFL returns
+// empty scores and draft picks instead of an error.
+const mflFetch = (type: string, params?: Record<string, string>) =>
+  mflExport(SEASON_YEAR, type, { leagueId: LEAGUE_ID, code: 'bsb', params });
 
 export async function GET() {
   try {
@@ -27,9 +19,9 @@ export async function GET() {
       await Promise.all([
         mflFetch('league'),
         mflFetch('rosters'),
-        mflFetch('players', '&DETAILS=1'),
-        mflFetch('playerScores', '&WEEK=YTD'),
-        mflFetch('playerScores', '&WEEK=AVG'),
+        mflFetch('players', { DETAILS: '1' }),
+        mflFetch('playerScores', { W: 'YTD' }),
+        mflFetch('playerScores', { W: 'AVG' }),
         mflFetch('futureDraftPicks'),
       ]);
 
