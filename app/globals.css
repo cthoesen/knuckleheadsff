@@ -289,6 +289,7 @@
    footer, so only a dark page wrapper counts. */
 html { background-color: #f1e7d0; }
 html:has(body > .dark) { background-color: #1e1713; color-scheme: dark; }
+html:has(.lineman-scenes) { background-color: #1e1713; }
 
 /* Pridi: kerning and ligatures off, tracking by size. Nothing touches. */
 @utility heading-hero {

@@ -1,49 +1,18 @@
 import { ExternalLink } from 'lucide-react';
 import { LEAGUES } from '../lib/leagues';
 import { GameProgram } from './components/gp/GameProgram';
+import { LinemanScenes } from './components/gp/LinemanScenes';
 import { SiteFooter } from './components/gp/SiteFooter';
 import { SiteHeader, SiteTabBar } from './components/gp/SiteNav';
 import { StitchedPatch } from './components/gp/StitchedPatch';
-import { Button } from './components/ui/button';
 
 export default function Home() {
   return (
     <GameProgram theme="light">
+      <LinemanScenes />
       <SiteHeader active="home" />
       <main id="main">
-        {/* On phones the skull comes first and is short, so the headline and the
-            first button still fit on one screen. */}
-        <section className="mx-auto grid max-w-page items-center gap-6 px-4 pb-12 pt-5 md:px-8 lg:grid-cols-[1fr_minmax(0,26rem)] lg:gap-10 lg:py-20">
-          <div className="pb-3 pr-3 lg:order-2">
-            <div
-              className="shadow-plate flex h-52 items-center justify-center border-[5px] border-ink-line bg-practice-olive bg-cover bg-center sm:h-72 lg:h-auto lg:aspect-[9/10]"
-              style={{ backgroundImage: 'url(/images/brand/halftone.png)' }}
-            >
-              <img
-                src="/images/brand/logos/kff-logo-detailed.svg"
-                alt="The Knuckleheads logo: a smirking skull in a red leather football helmet"
-                width={83}
-                height={99}
-                className="h-[90%] w-auto lg:h-[86%]"
-              />
-            </div>
-          </div>
-          <div>
-            <h1 className="heading-hero lg:text-[clamp(3.25rem,5.2vw,4.125rem)]">
-              <span className="block">Dynasties are Built.</span>
-              <span className="block text-vermilion">Keepers are Crowned.</span>
-            </h1>
-            <p className="mt-4 max-w-[34rem] text-lg text-text-secondary lg:mt-6 lg:text-xl">
-              Built by the commissioner. Feared by the leagues.
-            </p>
-            <div className="mt-6 flex flex-col gap-3 sm:flex-row lg:mt-8">
-              <Button asChild className="h-12 border-ink-line px-7 text-base hover:border-ink-line"><a href="#leagues">Open your league</a></Button>
-              <Button asChild variant="outline" className="h-12 border-ink-line px-7 text-base"><a href="#tools">Go to the tools</a></Button>
-            </div>
-          </div>
-        </section>
-
-        <section id="leagues" aria-labelledby="leagues-title" className="mx-auto max-w-page scroll-mt-4 px-4 pb-16 md:px-8">
+        <section id="leagues" aria-labelledby="leagues-title" className="mx-auto max-w-page px-4 pb-16 pt-12 md:px-8">
           <h2 id="leagues-title" className="heading-2">Four leagues. One hub. Zero excuses.</h2>
           <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {LEAGUES.map((l) => (

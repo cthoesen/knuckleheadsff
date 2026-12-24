@@ -28,6 +28,16 @@ const nextConfig = {
         ],
       },
       {
+        // Homepage and not-found artwork. Rename a file when its picture changes.
+        source: '/images/brand/parallax/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=2592000, stale-while-revalidate=31536000',
+          },
+        ],
+      },
+      {
         source: '/css/:path*',
         headers: [
           {

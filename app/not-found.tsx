@@ -1,5 +1,6 @@
 import { LEAGUES } from '@/lib/leagues';
 import { GameProgram } from './components/gp/GameProgram';
+import { PixelSmash } from './components/gp/PixelSmash';
 import { SiteFooter } from './components/gp/SiteFooter';
 import { SiteHeader, SiteTabBar } from './components/gp/SiteNav';
 import { Button } from './components/ui/button';
@@ -11,11 +12,15 @@ export default function NotFound() {
     <GameProgram theme="light">
       <SiteHeader />
       <main id="main" className="mx-auto grid max-w-page items-center gap-8 px-4 pb-14 pt-6 md:grid-cols-[1fr_minmax(0,22rem)] md:gap-12 md:px-8 md:py-20">
-        <div
-          className="flex h-52 items-center justify-center border-[5px] border-ink-line bg-practice-olive bg-cover bg-center md:order-2 md:h-auto md:aspect-[9/10]"
-          style={{ backgroundImage: 'url(/images/brand/halftone.png)' }}
-        >
-          <img src="/images/brand/logos/kff-logo-detailed.svg" alt="" width={83} height={99} className="h-[86%] w-auto" />
+        <div className="md:order-2">
+          <PixelSmash
+            src="/images/brand/parallax/lineman-bust.webp"
+            alt="A skull-faced lineman in a red leather helmet, staring you down"
+            width={800}
+            height={888}
+            hint="Go ahead, hit him. He can take it."
+            className="aspect-[5/4] border-[5px] border-ink-line bg-wheat md:aspect-[9/10]"
+          />
         </div>
         <div>
           <h1 className="heading-1 text-vermilion">Flag on the play.</h1>
