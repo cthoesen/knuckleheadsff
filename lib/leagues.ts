@@ -100,7 +100,7 @@ export const LEAGUES: League[] = [
     blurb: 'Keepers',
     tagline: 'Keepers, trades, and zero mercy.',
     tools: [
-      { name: 'Keeper Analyzer', desc: `Calculate ${SEASON} keeper costs with “The Accelerator” penalty`, href: '/bsb-keeper' },
+      { name: 'Keeper Analyzer', desc: `Calculate ${NEXT_SEASON} keeper costs with “The Accelerator” penalty`, href: '/bsb-keeper' },
       { name: 'Trade Analyzer', desc: 'Evaluate trades with keeper pick implications', href: '/bsb-trade' },
       { name: 'Draft Order Playoffs', desc: 'Live standings for the 8 non-playoff teams racing for next year’s first pick', href: '/bsb-draft-order' },
       ...shared('bsb', 'full first round'),

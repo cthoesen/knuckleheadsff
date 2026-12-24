@@ -33,13 +33,13 @@ interface Franchise { id: string; name: string; players: Player[]; futurePicks: 
 const PICK_VALUES: Record<string, number> = {
   '1': 12, '2': 10, '3': 8, '4': 7, '5': 6, '6': 5, '7': 4, '8': 3.5, '9': 3, '10': 2.5, '11': 2, '12': 1.5, '13': 1, '14': 0.5, '15': 0.5,
 };
-const pickValue = (p: DraftPick) => PICK_VALUES[p.round] ?? 0.5; // KKL drafts 18 rounds
+const pickValue = (p: DraftPick) => PICK_VALUES[p.round] ?? 0.5; // KKL drafts 18 rounds, BSB 35
 const pickKey = (p: DraftPick) => `${p.year}-${p.round}-${p.originalOwner}`;
 /** Names the original owner only when the pick came from another team. */
 const pickLabel = (p: DraftPick, team: Franchise) =>
   `${p.year} round ${p.round}${p.originalOwner && p.originalOwner !== team.name ? ` (from ${p.originalOwner.trim()})` : ''}`;
 
-const POSITION_ORDER = ['QB', 'RB', 'WR', 'TE', 'PK', 'Def', 'DE', 'DT', 'LB', 'CB', 'S'];
+const POSITION_ORDER = ['QB', 'RB', 'WR', 'TE', 'PK', 'TMPK', 'Def', 'DE', 'DT', 'LB', 'CB', 'S'];
 const order = (p: Player) => (POSITION_ORDER.indexOf(p.position) + 100) % 100;
 const byPosition = (a: Player, b: Player) => order(a) - order(b) || b.pointsAVG - a.pointsAVG;
 const statusLabel = (p: Player) => (p.rosterStatus === 'TAXI_SQUAD' ? 'Taxi' : p.rosterStatus === 'INJURED_RESERVE' ? 'IR' : '');

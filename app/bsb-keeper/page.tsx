@@ -1,312 +1,169 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
-import { Search, XCircle, CheckCircle } from 'lucide-react';
-import { ToolHeader } from '../components/kff/ToolHeader';
+import React, { useMemo, useState } from 'react';
+import {
+  Figures, LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed, SearchField, SelectField,
+  ToggleChip, td, tdWrap, th, useApi,
+} from '../components/gp/LeaguePage';
+import { Button } from '../components/ui/button';
+import { KeeperInput, KeeperTerms, MAX_ACTIVE_KEEPERS, MAX_TAXI_KEEPERS, keeperTerms } from '../../lib/bsb';
 
-interface BSBPlayer {
+interface BSBPlayer extends KeeperInput {
+  id: string;
   name: string;
-  nflTeam: string;
   position: string;
+  nflTeam: string;
   franchise: string;
-  contractYear: number;
-  acquired: string; // e.g. "21.15"
-  isTaxi: boolean;
 }
+type Row = BSBPlayer & { terms: KeeperTerms };
 
-function calculateBSBKeeperStatus(player: BSBPlayer) {
-  if (!player || !player.name) return { eligible: false, cost: '', reason: 'Invalid Data' };
+const ALL = 'all';
+const yearsLabel = (n: number) => (n === 1 ? 'Final year' : `${n} years`);
 
-  // 1. Parse Acquired Round
-  if (!player.acquired || player.acquired.trim() === '') {
-    return {
-      eligible: false,
-      cost: '—',
-      reason: 'Undrafted / Free Agent',
-      yearsRemaining: 0,
-      nextRound: null
-    };
-  }
-
-  let acquiredRound = 0;
-  const roundMatch = player.acquired.match(/^(\d+)\./);
-  if (roundMatch) {
-    acquiredRound = parseInt(roundMatch[1]);
-  } else {
-    return {
-      eligible: false,
-      cost: '—',
-      reason: 'Invalid Draft Data',
-      yearsRemaining: 0,
-      nextRound: null
-    };
-  }
-
-  // 2. Rule: Rounds 1-5 Ineligible
-  if (acquiredRound > 0 && acquiredRound <= 5) {
-    return {
-      eligible: false,
-      cost: '—',
-      reason: 'Drafted Rd 1-5',
-      yearsRemaining: 0,
-      nextRound: null
-    };
-  }
-
-  // 3. Calculate Years Remaining & Identifier
-  let yearsRemaining;
-  let currentYearsDisplay; // 'Fresh', '3', '2', or '1'
-
-  if (!player.contractYear) {
-    yearsRemaining = 3;
-    currentYearsDisplay = 'Fresh';
-  } else {
-    const y = player.contractYear;
-    yearsRemaining = y - 1;
-    currentYearsDisplay = y.toString();
-  }
-
-  // If Years reaches 0 (Current Years was 1), they expire
-  if (yearsRemaining <= 0) {
-    return {
-      eligible: false,
-      cost: '—',
-      reason: 'Contract Expired',
-      yearsRemaining: 0,
-      nextRound: null
-    };
-  }
-
-  // 4. Calculate Next Round Cost (The Accelerator)
-  let nextRound = acquiredRound;
-
-  if (player.isTaxi) {
-    // Taxi Rule: Retain draft slot (No penalty)
-    nextRound = acquiredRound;
-  } else {
-    // Accelerator Logic:
-    if (currentYearsDisplay === 'Fresh') {
-      nextRound = acquiredRound - 2;
-    } else if (currentYearsDisplay === '3') {
-      nextRound = acquiredRound - 3;
-    } else if (currentYearsDisplay === '2') {
-      nextRound = acquiredRound - 4;
-    }
-  }
-
-  // Floor Rule: Cannot go below Round 1
-  if (nextRound < 1) nextRound = 1;
-
-  return {
-    eligible: true,
-    cost: `Rd ${nextRound}`,
-    nextRound: nextRound,
-    reason: null,
-    yearsRemaining,
-    isTaxi: player.isTaxi
-  };
-}
-
-export default function BSBKeeperApp() {
-  const [players, setPlayers] = useState<BSBPlayer[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedTeam, setSelectedTeam] = useState('all');
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const response = await fetch('/api/bsb-league-data');
-        if (!response.ok) throw new Error('Failed to fetch BSB data');
-        const data = await response.json();
-        if (data.error) throw new Error(data.error);
-        setPlayers(data.players ?? []);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
+export default function BSBKeeperPage() {
+  const { data, error, isLoading, refreshing, refresh } = useApi<{ season: string; players: BSBPlayer[] }>('/api/bsb-league-data');
+  const [query, setQuery] = useState('');
+  const [team, setTeam] = useState(ALL);
+  const [eligibleOnly, setEligibleOnly] = useState(false);
 
   const teams = useMemo(() => {
-    const teamMap = new Map();
-    players.forEach(player => {
-      if (!teamMap.has(player.franchise)) {
-        teamMap.set(player.franchise, { name: player.franchise, players: [] });
-      }
-      teamMap.get(player.franchise).players.push({
-        ...player,
-        status: calculateBSBKeeperStatus(player)
-      });
+    const map = new Map<string, Row[]>();
+    (data?.players ?? []).forEach((p) => {
+      if (!map.has(p.franchise)) map.set(p.franchise, []);
+      map.get(p.franchise)!.push({ ...p, terms: keeperTerms(p) });
     });
-    return Array.from(teamMap.values());
-  }, [players]);
+    return [...map.entries()].map(([name, players]) => ({ name, players, eligible: players.filter((p) => p.terms.eligible).length }));
+  }, [data]);
 
-  const filteredTeams = useMemo(() => {
-    let result = teams;
-    if (selectedTeam !== 'all') result = result.filter(t => t.name === selectedTeam);
-    if (searchTerm) {
-      result = result.map(t => ({
-        ...t,
-        players: t.players.filter((p: any) => p.name.toLowerCase().includes(searchTerm.toLowerCase()))
-      })).filter(t => t.players.length > 0);
-    }
-    return result;
-  }, [teams, selectedTeam, searchTerm]);
+  if (!data)
+    return (
+      <PageShell>
+        <LeagueTitle code="bsb" title="BSB Keeper Analyzer" />
+        {isLoading ? <LoadingTable message="Pulling every roster from MFL&hellip;" /> : <LoadFailed what="The rosters" error={error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
+    );
 
-  if (isLoading) return (
-    <div className="loading-screen">
-      <div className="animate-pulse">Loading BSB Roster Data...</div>
-      <style jsx>{`
-        .loading-screen {
-          min-height: 100vh;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          background-color: var(--bg-base);
-          color: var(--league-color);
-          font-family: var(--font-mono);
-          font-weight: bold;
-        }
-      `}</style>
-    </div>
-  );
-
-  if (error) return (
-    <div className="error-screen">
-      Error: {error}
-      <style jsx>{`
-        .error-screen {
-          min-height: 100vh;
-          background-color: var(--bg-base);
-          color: var(--kff-red);
-          padding: 2.5rem;
-          font-family: var(--font-mono);
-        }
-      `}</style>
-    </div>
-  );
+  const year = Number(data.season) + 1;
+  const q = query.trim().toLowerCase();
+  const shown = teams
+    .filter((t) => team === ALL || t.name === team)
+    .map((t) => ({
+      ...t,
+      visible: t.players.filter((p) => (!eligibleOnly || p.terms.eligible)
+        && (!q || [p.name, p.name.split(', ').reverse().join(' ')].some((v) => v.toLowerCase().includes(q)))),
+    }))
+    .filter((t) => t.visible.length > 0);
+  const eligible = teams.reduce((n, t) => n + t.eligible, 0);
+  const pick = (p: Row) => p.acquired || 'Undrafted';
+  const taxi = (p: Row) => p.isTaxi && <span className="ml-2 text-[0.875rem] font-normal text-muted-foreground">Taxi</span>;
 
   return (
-    <div className="app-container league-bsb">
-      <style jsx global>{`
-        body { background-color: var(--bg-base); color: var(--kff-ink); font-family: var(--font-body); margin: 0; }
-
-        /* Layout */
-        .app-container { min-height: 100vh; padding-bottom: 4rem; }
-        .max-w-7xl { max-width: 80rem; margin: 0 auto; padding: 0 1.5rem; }
-
-        /* Inputs */
-        .controls { display: flex; gap: 1rem; margin: 2rem 0; flex-wrap: wrap; }
-        input, select { background: var(--surface-inset); border: 1px solid var(--kff-line); color: var(--kff-ink); padding: 0.75rem 1rem; border-radius: var(--radius-md); font-family: var(--font-mono); }
-        input:focus, select:focus { border-color: var(--league-color); outline: none; }
-        input { flex: 1; min-width: 300px; }
-
-        /* Cards */
-        .team-card { background: var(--surface-card); border: 1px solid var(--kff-line); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: 2rem; box-shadow: var(--shadow-2); }
-        .card-header { padding: 1rem 1.5rem; background: var(--bg-base); border-bottom: 1px solid var(--kff-line); border-left: 4px solid var(--league-color); }
-
-        /* Table */
-        .table-container { overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; text-align: left; }
-        th { padding: 0.75rem 1.5rem; font-size: 0.75rem; color: var(--kff-ink-mute); text-transform: uppercase; background: rgba(6, 6, 12, 0.5); font-family: var(--font-display); letter-spacing: 0.06em; }
-        td { padding: 1rem 1.5rem; border-bottom: 1px solid var(--kff-line); vertical-align: middle; }
-        tr:last-child td { border-bottom: none; }
-
-        /* Colors & Status */
-        .text-rose { color: var(--league-color); }
-        .text-zinc { color: var(--kff-ink-mute); }
-        .text-blue { color: #0ea5e9; } /* functional accent, not brand — left as-is */
-        .badge-taxi { background: color-mix(in srgb, var(--kff-yellow) 12%, transparent); color: var(--kff-yellow); padding: 2px 8px; border-radius: var(--radius-sm); font-size: 0.75rem; border: 1px solid color-mix(in srgb, var(--kff-yellow) 40%, transparent); font-family: var(--font-mono); }
-
-        .round-display { font-size: 1.25rem; font-weight: 700; color: #0ea5e9; font-family: var(--font-mono); } /* functional accent, not brand */
-        .ineligible-row { opacity: 0.4; filter: grayscale(100%); }
-      `}</style>
-
-      <ToolHeader code="BSB" kicker="BSB · COMMISSIONER TOOL" title="Keeper Analyzer" backHref="/bsb" backLabel="BSB Hub" />
-
-      <div className="max-w-7xl">
-        <div className="controls">
-          <div style={{ position: 'relative', flex: 1 }}>
-            <Search size={16} color="#71717a" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
-            <input type="text" placeholder="Search BSB roster..." style={{ paddingLeft: '2.5rem', width: '100%', boxSizing: 'border-box' }} onChange={(e) => setSearchTerm(e.target.value)} />
-          </div>
-          <select onChange={(e) => setSelectedTeam(e.target.value)}>
-            <option value="all">ALL FRANCHISES</option>
-            {teams.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
-          </select>
+    <PageShell>
+      <LeagueTitle code="bsb" title={`${year} BSB Keeper Analyzer`} teams={teams.length} />
+      <RefreshFailed error={error} what="these are the last rosters that loaded" />
+      <p className="mt-5 max-w-[60ch] text-pretty text-text-secondary">
+        Who each team can keep in {year}, and the draft round each player would cost. Teams can keep up to {MAX_ACTIVE_KEEPERS} from the active roster, plus {MAX_TAXI_KEEPERS} who are still on taxi.
+      </p>
+      <div className="mt-5">
+        <Figures items={[
+          { label: 'Keeper limit', value: `${MAX_ACTIVE_KEEPERS} active + ${MAX_TAXI_KEEPERS} taxi`, note: 'Per team' },
+          { label: 'Players', value: data.players.length },
+          { label: 'Can be kept', value: eligible },
+          { label: "Can't be kept", value: data.players.length - eligible },
+        ]} />
+      </div>
+      <div className="mt-6 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:flex lg:gap-4">
+        <div className="lg:w-64">
+          <SelectField id="team" label="Team" value={team} onChange={setTeam}>
+            <option value={ALL}>All teams</option>
+            {teams.map((t) => <option key={t.name} value={t.name}>{t.name.trim()}</option>)}
+          </SelectField>
         </div>
+        <div className="lg:w-64"><SearchField id="player" label="Player" placeholder="Find a player" value={query} onChange={setQuery} /></div>
+        <div className="flex gap-2 sm:col-span-2">
+          <div role="group" aria-label="Show players" className="flex gap-2">
+            <ToggleChip on={!eligibleOnly} onClick={() => setEligibleOnly(false)}>All</ToggleChip>
+            <ToggleChip on={eligibleOnly} onClick={() => setEligibleOnly(true)}>Can be kept</ToggleChip>
+          </div>
+          <RefreshButton refreshing={refreshing} onClick={refresh} />
+        </div>
+      </div>
 
-        {filteredTeams.map((team: any) => (
-          <div key={team.name} className="team-card">
-            <div className="card-header">
-              <div>
-                <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: 'white' }}>{team.name}</h2>
-              </div>
+      {shown.length === 0 && (
+        <div className="mt-6 border-2 border-input p-6">
+          <p className="font-bold">No players match.</p>
+          <p className="mt-1 text-text-secondary">Check the spelling, or show every team.</p>
+          <Button variant="outline" className="mt-4" onClick={() => { setQuery(''); setTeam(ALL); setEligibleOnly(false); }}>Show all players</Button>
+        </div>
+      )}
+
+      <div className="mt-8 grid gap-12">
+        {shown.map((t) => (
+          <section key={t.name} aria-label={t.name}>
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6">
+              <h2 className="heading-3 min-w-0 break-words">{t.name}</h2>
+              <p className="num text-text-secondary">{t.eligible} of {t.players.length} can be kept</p>
             </div>
-            
-            <div className="table-container">
-              <table>
-                <thead>
+            <div className="border-2 border-input">
+              <ul className="lg:hidden">
+                {t.visible.map((p, i) => (
+                  <li key={p.id} className={`flex justify-between gap-3 px-3 py-2.5 ${i ? 'border-t border-border' : ''}`}>
+                    <div className="min-w-0">
+                      <div className={`break-words font-bold ${p.terms.eligible ? '' : 'text-text-secondary'}`}>{p.name}</div>
+                      <div className="text-[0.9375rem] text-text-secondary">{p.position} {p.nflTeam}, {p.acquired ? `pick ${p.acquired}` : 'undrafted'}{p.isTaxi && ', taxi'}</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className={p.terms.eligible ? 'num font-bold' : 'font-semibold text-text-secondary'}>{p.terms.eligible ? `Round ${p.terms.round}` : "Can't keep"}</div>
+                      <div className="text-[0.9375rem] text-text-secondary">{p.terms.eligible ? yearsLabel(p.terms.years) : p.terms.reason}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <table className="hidden w-full table-fixed border-collapse lg:table">
+                <thead className="bg-table-head text-table-head-foreground">
                   <tr>
-                    <th>Player</th>
-                    <th>Acquired</th>
-                    <th>Current Years</th>
-                    <th>2026 Cost</th>
-                    <th>2026 Years</th>
-                    <th>Status</th>
+                    <th scope="col" className={`${th} text-left`}>Player</th>
+                    <th scope="col" className={`${th} w-20 text-left`}>Pos</th>
+                    <th scope="col" className={`${th} w-20 text-left`}>NFL</th>
+                    <th scope="col" className={`${th} w-28 text-right`}>{data.season} pick</th>
+                    <th scope="col" className={`${th} w-28 text-right`}>{year} round</th>
+                    <th scope="col" className={`${th} w-28 text-right`}>Moves up</th>
+                    <th scope="col" className={`${th} w-28 text-right`}>Years left</th>
+                    <th scope="col" className={`${th} w-44 text-left`}>Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {team.players.map((p: any, i: number) => (
-                    <tr key={i} className={!p.status.eligible ? 'ineligible-row' : ''}>
-                      <td>
-                        <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{p.name} <span style={{ color: 'var(--kff-ink-mute)', fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>{p.position} {p.nflTeam}</span></div>
-                        {p.status.isTaxi && <div style={{ marginTop: '4px' }}><span className="badge-taxi">TAXI SQUAD</span></div>}
-                      </td>
-                      <td className="text-zinc">{p.acquired || 'Free Agent'}</td>
-                      {/* UPDATED: Shows '-' instead of Blank */}
-                      <td className="text-zinc">{p.contractYear || '-'}</td> 
-                      <td>
-                        {p.status.eligible ? (
-                          <div className="round-display">{p.status.cost}</div>
-                        ) : (
-                          <span style={{ color: '#52525b' }}>—</span>
-                        )}
-                      </td>
-                      <td>
-                        {p.status.eligible ? (
-                          <span style={{ color: 'white', fontWeight: 700 }}>
-                            {p.status.yearsRemaining}
-                          </span>
-                        ) : (
-                          <span style={{ color: '#52525b' }}>0</span>
-                        )}
-                      </td>
-                      <td>
-                        {p.status.eligible ? (
-                          /* UPDATED: Green Checkmark for Eligible */
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#22c55e' }}>
-                            <CheckCircle size={20} />
-                          </div>
-                        ) : (
-                          /* Red X for Ineligible */
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#e11d48', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase' }}>
-                            <XCircle size={16} /> {p.status.reason}
-                          </div>
-                        )}
-                      </td>
+                  {t.visible.map((p, i) => (
+                    <tr key={p.id} className={`${i ? 'border-t border-border' : ''} transition-colors duration-150 hover:bg-surface-raised`}>
+                      <th scope="row" className={`${tdWrap} text-left font-semibold`}>{p.name}{taxi(p)}</th>
+                      <td className={`${td} text-text-secondary`}>{p.position}</td>
+                      <td className={`${td} text-text-secondary`}>{p.nflTeam}</td>
+                      <td className={`${td} num text-right text-text-secondary`}>{pick(p)}</td>
+                      <td className={`${td} num text-right text-lg font-bold`}>{p.terms.eligible ? p.terms.round : '-'}</td>
+                      <td className={`${td} num text-right text-text-secondary`}>{p.terms.eligible ? (p.terms.up ? `${p.terms.up} rounds` : 'Stays put') : '-'}</td>
+                      <td className={`${td} num text-right`}>{p.terms.eligible ? yearsLabel(p.terms.years) : '-'}</td>
+                      <td className={`${td} ${p.terms.eligible ? 'font-semibold text-success' : 'text-text-secondary'}`}>{p.terms.eligible ? 'Can be kept' : p.terms.reason}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
+          </section>
         ))}
       </div>
-    </div>
+
+      <section className="mt-12">
+        <h2 className="heading-3 border-b-[3px] border-divider pb-2">Keeper rules</h2>
+        <ul className="mt-5 grid max-w-[60ch] list-disc gap-2.5 text-pretty pl-5 text-text-secondary marker:text-selected-mark">
+          <li>The Accelerator: a keeper moves up 2 rounds from his last pick the first year, 3 the second and 4 the third (Article XII).</li>
+          <li>Players can be kept for 3 years in a row.</li>
+          <li>Undrafted players and anyone picked in rounds 1 to 5 can&apos;t be kept.</li>
+          <li>Teams can keep {MAX_ACTIVE_KEEPERS + MAX_TAXI_KEEPERS} at most, and only {MAX_ACTIVE_KEEPERS} of them from the active roster. The other {MAX_TAXI_KEEPERS} spots are for taxi players only.</li>
+          <li>A player who has never left taxi, and starts the new season there, costs the same round as last year. Once he&apos;s promoted, he moves up like any other keeper.</li>
+          <li>Time on taxi doesn&apos;t use up keeper years.</li>
+          <li>If two of your keepers land on the same round, one moves up to your next open round. The rounds here don&apos;t include that.</li>
+        </ul>
+      </section>
+    </PageShell>
   );
 }

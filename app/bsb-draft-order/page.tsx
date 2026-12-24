@@ -1,34 +1,24 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
-import { ToolHeader } from '../components/kff/ToolHeader';
-import { ActionButton, Stat, Td, Th, formatFetched } from '../components/kff/SheetTools';
+import React, { useEffect } from 'react';
+import { CircleDashed, Lock, Radio } from 'lucide-react';
+import { LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed, showPoints as show, td, tdWrap, th, useApi } from '../components/gp/LeaguePage';
+import { formatFetched } from '../components/kff/SheetTools';
 
 interface DoTeam {
   id: string;
   name: string;
   seed: number;
   record: string;
-  regularSeasonPoints: number;
   bonus: number;
   weeks: Record<string, number | null>;
   weekLive: Record<string, boolean>;
   playoffPoints: number;
   total: number;
-  topPlayers: number[];
   pick: number;
   tiebreak: string | null;
 }
-
-interface PlayoffSeed {
-  id: string;
-  name: string;
-  seed: number;
-  record: string;
-  divisionWinner: boolean;
-}
-
+interface PlayoffSeed { id: string; name: string; seed: number; record: string; divisionWinner: boolean }
 interface DraftOrderData {
   season: string;
   regularSeasonWeeks: number;
@@ -42,177 +32,141 @@ interface DraftOrderData {
   fetchedAt: string;
 }
 
-const pts = (n: number) => n.toFixed(2);
+const link = 'font-semibold text-link underline underline-offset-4 hover:text-link-hover';
 
 function statusLine(d: DraftOrderData) {
-  const started = d.teams.some((t) => d.doWeeks.some((w) => t.weeks[w] != null));
-  if (d.seedsProjected) {
-    return `Projected from the standings after week ${d.weeksPlayed}. Seeds and bonuses lock after week ${d.regularSeasonWeeks}; scoring starts in week ${d.doWeeks[0]}.`;
-  }
-  if (!started) return `Seeds are set. Scoring starts in week ${d.doWeeks[0]} — the order below is each team's head start.`;
-  if (d.inProgress) return `Weeks ${d.doWeeks[0]}–${d.doWeeks[d.doWeeks.length - 1]} in progress. Order updates as scores come in.`;
+  const [first, last] = [d.doWeeks[0], d.doWeeks[d.doWeeks.length - 1]];
+  if (d.seedsProjected) return `Projected from the standings after week ${d.weeksPlayed}. Seeds and bonuses lock after week ${d.regularSeasonWeeks}, and scoring starts in week ${first}.`;
+  if (!d.teams.some((t) => d.doWeeks.some((w) => t.weeks[w] != null))) return `Seeds are set. Scoring starts in week ${first}, so this is each team's head start.`;
+  if (d.inProgress) return `Weeks ${first}-${last} are under way. The order updates as scores come in.`;
   return `Final. This is the first-round order for the ${Number(d.season) + 1} draft.`;
 }
 
 export default function BsbDraftOrderPage() {
-  const [data, setData] = useState<DraftOrderData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const { data, error, isLoading, refreshing, load, refresh } = useApi<DraftOrderData>('/api/bsb-draft-order');
 
-  async function load() {
-    try {
-      const res = await fetch('/api/bsb-draft-order', { cache: 'no-store' });
-      const json = await res.json();
-      if (!res.ok || json.error) throw new Error(json.error || 'Failed to load draft order');
-      setData(json);
-      setError(null);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setIsLoading(false);
-      setRefreshing(false);
-    }
-  }
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  // Refresh every two minutes while a DO week is being played.
+  // Refresh every two minutes while a scoring week is being played.
   const live = !!data?.teams.some((t) => Object.values(t.weekLive).some(Boolean));
   useEffect(() => {
     if (!live) return;
     const id = setInterval(load, 120_000);
     return () => clearInterval(id);
-  }, [live]);
+  }, [live, load]);
 
-  if (isLoading)
+  if (!data)
     return (
-      <div className="min-h-screen league-bsb" style={{ background: 'var(--bg-base)' }}>
-        <div style={{ display: 'grid', placeItems: 'center', minHeight: '60vh', fontFamily: 'var(--font-mono)', color: 'var(--league-color)' }}>
-          <span className="kff-blink">LOADING DRAFT ORDER…</span>
-        </div>
-      </div>
+      <PageShell>
+        <LeagueTitle code="bsb" title="BSB Draft Order Playoffs" />
+        {isLoading ? <LoadingTable message="Pulling scores from MFL&hellip;" /> : <LoadFailed what="The draft order" error={error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
     );
 
-  if (error || !data)
-    return (
-      <div className="min-h-screen league-bsb" style={{ background: 'var(--bg-base)', padding: 'var(--space-8)' }}>
-        <p style={{ color: 'var(--kff-red, #FF3B4E)', fontFamily: 'var(--font-mono)' }}>Error: {error}</p>
-      </div>
-    );
-
-  const final = !data.seedsProjected && !data.inProgress;
   const projected = data.seedsProjected || data.fieldProjected;
+  const [label, Icon, color] = !data.seedsProjected && !data.inProgress ? ['Final', Lock, ''] as const
+    : projected ? ['Projected', CircleDashed, 'text-projected'] as const
+      : live ? ['Live', Radio, 'text-success'] as const
+        : ['Seeds set', Lock, ''] as const;
+  const weeks = `${data.doWeeks[0]}-${data.doWeeks[data.doWeeks.length - 1]}`;
+  const week = (t: DoTeam, w: number) =>
+    t.weeks[w] == null ? '-' : t.weekLive[w] ? <span className="font-bold text-success">{show(t.weeks[w]!)}<span className="sr-only"> live</span></span> : show(t.weeks[w]!);
 
   return (
-    <div className="min-h-screen league-bsb" style={{ background: 'var(--bg-base)' }}>
-      <ToolHeader code="BSB" kicker="BSB · DRAFT ORDER PLAYOFFS" title={`${data.season} Draft Order Playoffs`} backHref="/bsb" backLabel="BSB Hub" />
-
-      <div style={{ maxWidth: 'var(--container-xl)', margin: '0 auto', padding: 'var(--space-6) var(--space-4)' }}>
-        <div
-          style={{
-            display: 'flex', flexWrap: 'wrap', gap: 'var(--space-4)', alignItems: 'center',
-            justifyContent: 'space-between', marginBottom: 'var(--space-5)',
-            padding: 'var(--space-4) var(--space-5)', borderRadius: 'var(--radius-sm)',
-            background: 'var(--surface-inset)', border: '2px solid var(--kff-line)',
-          }}
-        >
-          <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap' }}>
-            <Stat label="Status" value={final ? 'Final' : projected ? 'Projected' : live ? 'Live' : 'Set'} />
-            <Stat label="Scoring weeks" value={`${data.doWeeks[0]}–${data.doWeeks[data.doWeeks.length - 1]}`} />
-            <Stat label="Pulled from MFL" value={formatFetched(data.fetchedAt)} />
-          </div>
-          <ActionButton onClick={() => { setRefreshing(true); load(); }}>
-            <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} /> Refresh
-          </ActionButton>
-        </div>
-
-        <p style={{ margin: '0 0 var(--space-5)', fontFamily: 'var(--font-body)', fontSize: 'var(--text-sm)', color: projected ? '#FFC94D' : 'var(--kff-ink-dim)' }}>
-          {statusLine(data)}
-        </p>
-
-        <section style={{ border: '2px solid var(--kff-line)', borderRadius: 'var(--radius-sm)', background: 'var(--surface-card)', overflow: 'hidden' }}>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
-              <thead>
-                <tr>
-                  <Th align="center">Pick</Th>
-                  <Th>Team</Th>
-                  <Th align="center">Seed</Th>
-                  <Th align="center">Record</Th>
-                  {data.doWeeks.map((w) => <Th key={w} align="right">Wk {w}</Th>)}
-                  <Th align="right">DO Pts</Th>
-                  <Th align="right">Bonus</Th>
-                  <Th align="right">Total</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.teams.map((t) => (
-                  <tr key={t.id} style={{ borderTop: '1px solid var(--kff-line)' }}>
-                    <Td align="center" mono strong>
-                      <span style={{ color: t.pick === 1 ? 'var(--league-color)' : undefined }}>{t.pick}</span>
-                    </Td>
-                    <Td strong>
-                      {t.name}
-                      {t.tiebreak && (
-                        <span style={{ display: 'block', fontWeight: 400, fontSize: 'var(--text-xs)', color: 'var(--kff-ink-mute)' }}>
-                          ahead on {t.tiebreak}
-                        </span>
-                      )}
-                    </Td>
-                    <Td align="center" mono dim>{t.seed}</Td>
-                    <Td align="center" mono dim>{t.record}</Td>
-                    {data.doWeeks.map((w) => (
-                      <Td key={w} align="right" mono dim={!t.weekLive[w]}>
-                        {t.weeks[w] == null ? (
-                          <span style={{ color: 'var(--kff-ink-mute)' }}>—</span>
-                        ) : (
-                          <span style={{ color: t.weekLive[w] ? '#5FE08C' : undefined }}>{pts(t.weeks[w]!)}</span>
-                        )}
-                      </Td>
-                    ))}
-                    <Td align="right" mono>{pts(t.playoffPoints)}</Td>
-                    <Td align="right" mono dim>+{t.bonus}</Td>
-                    <Td align="right" mono strong>{pts(t.total)}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <div style={{ display: 'grid', gap: 'var(--space-5)', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', marginTop: 'var(--space-6)' }}>
-          <section style={{ border: '2px solid var(--kff-line)', borderRadius: 'var(--radius-sm)', background: 'var(--surface-card)', padding: 'var(--space-4) var(--space-5)' }}>
-            <h2 style={{ margin: '0 0 var(--space-3)', fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'var(--text-sm)', textTransform: 'uppercase', letterSpacing: 'var(--tracking-wide)', color: 'var(--kff-ink)' }}>
-              {data.fieldProjected ? 'Projected playoff field' : 'Playoff field'}
-            </h2>
-            <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gap: 6 }}>
-              {data.playoffTeams.map((p) => (
-                <li key={p.id} style={{ display: 'flex', gap: 10, fontFamily: 'var(--font-body)', fontSize: 'var(--text-sm)', color: 'var(--kff-ink-dim)' }}>
-                  <span style={{ fontFamily: 'var(--font-mono)', width: 18, color: 'var(--kff-ink-mute)' }}>{p.seed}</span>
-                  <span style={{ flex: 1, color: 'var(--kff-ink)' }}>{p.name}</span>
-                  <span style={{ fontFamily: 'var(--font-mono)' }}>{p.record}</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', width: 28, textAlign: 'right', color: 'var(--league-color)' }}>{p.divisionWinner ? 'DIV' : ''}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <section style={{ border: '2px solid var(--kff-line)', borderRadius: 'var(--radius-sm)', background: 'var(--surface-card)', padding: 'var(--space-4) var(--space-5)' }}>
-            <h2 style={{ margin: '0 0 var(--space-3)', fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'var(--text-sm)', textTransform: 'uppercase', letterSpacing: 'var(--tracking-wide)', color: 'var(--kff-ink)' }}>
-              How it works
-            </h2>
-            <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6, fontFamily: 'var(--font-body)', fontSize: 'var(--text-sm)', color: 'var(--kff-ink-dim)' }}>
-              <li>The 8 teams that miss the playoffs score total points in weeks {data.doWeeks[0]}–{data.doWeeks[data.doWeeks.length - 1]}. No head-to-head.</li>
-              <li>Bonus by regular-season seed, added once: seed 9 +0, seed 10 +10, up to seed 16 +70. Seeds go by record, then points scored.</li>
-              <li>Highest total gets the 1st pick next season, and so on.</li>
-              <li>Ties: best week, then second-best, then third-best, then top single-player weekly score.</li>
-            </ul>
-          </section>
-        </div>
+    <PageShell>
+      <LeagueTitle
+        code="bsb"
+        title={`${data.season} BSB Draft Order Playoffs`}
+        facts={[
+          { label: 'Status', value: <span className={`inline-flex items-center gap-1.5 ${color}`}><Icon size={15} aria-hidden />{label}</span> },
+          { label: 'Scoring weeks', value: weeks },
+          { label: 'Pulled from MFL', value: formatFetched(data.fetchedAt) },
+        ]}
+      />
+      <RefreshFailed what="this is the order" error={error} fetchedAt={data.fetchedAt} />
+      <div className="mt-5 flex flex-col items-start gap-4 md:flex-row md:justify-between">
+        <p className="max-w-[56ch] text-pretty text-text-secondary">{statusLine(data)}</p>
+        <RefreshButton refreshing={refreshing} onClick={refresh} />
       </div>
-    </div>
+
+      <section aria-label="Draft order" className="mt-5 border-2 border-input">
+        <div aria-hidden className="grid grid-cols-[2rem_1fr_auto] gap-x-3 bg-table-head px-3 py-2 text-[0.875rem] font-bold text-table-head-foreground lg:hidden">
+          <span className="text-right">Pick</span><span>Team</span><span>Total</span>
+        </div>
+        <ol className="lg:hidden">
+          {data.teams.map((t, i) => (
+            <li key={t.id} value={t.pick} className={`grid grid-cols-[2rem_1fr_auto] gap-x-3 px-3 py-2.5 ${i ? 'border-t border-border' : ''}`}>
+              <span className="num text-right text-lg font-bold leading-6">{t.pick}</span>
+              <span className="min-w-0 break-words font-bold leading-6">{t.name}</span>
+              <span className="num text-right text-lg font-bold leading-6">{show(t.total)}</span>
+              <span className="num col-span-2 col-start-2 mt-0.5 text-[0.9375rem] text-text-secondary">
+                {data.doWeeks.filter((w) => t.weeks[w] != null).map((w) => <span key={w} className="mr-3 inline-block">Week {w}: {week(t, w)}</span>)}
+                <span className="inline-block">Bonus: +{t.bonus}</span>
+              </span>
+              <span className="num col-span-2 col-start-2 text-[0.875rem] text-muted-foreground">
+                Seed {t.seed}, {t.record}
+                {t.tiebreak && <span className="block">Ahead on {t.tiebreak}</span>}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <table className="hidden w-full border-collapse lg:table">
+          <thead className="bg-table-head text-table-head-foreground">
+            <tr>
+              <th scope="col" className={`${th} w-20 text-right`}>Pick</th>
+              <th scope="col" className={`${th} text-left`}>Team</th>
+              <th scope="col" className={`${th} text-right`}>Seed</th>
+              <th scope="col" className={`${th} text-right`}>Record</th>
+              {data.doWeeks.map((w) => <th key={w} scope="col" className={`${th} text-right`}>Week {w}</th>)}
+              <th scope="col" className={`${th} text-right`}>Points</th>
+              <th scope="col" className={`${th} text-right`}>Bonus</th>
+              <th scope="col" className={`${th} text-right`}>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.teams.map((t, i) => (
+              <tr key={t.id} className={`${i ? 'border-t border-border' : ''} transition-colors duration-150 hover:bg-surface-raised`}>
+                <td className={`${td} num text-right font-bold`}>{t.pick}</td>
+                <th scope="row" className={`${tdWrap} text-left font-semibold`}>
+                  {t.name}
+                  {t.tiebreak && <span className="block text-[0.8125rem] font-normal text-muted-foreground">ahead on {t.tiebreak}</span>}
+                </th>
+                <td className={`${td} num text-right text-text-secondary`}>{t.seed}</td>
+                <td className={`${td} num text-right text-text-secondary`}>{t.record}</td>
+                {data.doWeeks.map((w) => <td key={w} className={`${td} num text-right`}>{week(t, w)}</td>)}
+                <td className={`${td} num text-right`}>{show(t.playoffPoints)}</td>
+                <td className={`${td} num text-right text-text-secondary`}>+{t.bonus}</td>
+                <td className={`${td} num text-right text-lg font-bold`}>{show(t.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      <p className="mt-3 text-[0.875rem] text-muted-foreground">
+        These are picks 1-{data.teams.length}. The whole first round is on the <a href="/draft-order/bsb" className={link}>Draft Order</a> page.
+      </p>
+
+      <div className="mt-12 grid gap-10 lg:grid-cols-2">
+        <section>
+          <h2 className="heading-3 border-b-[3px] border-divider pb-2">How it works</h2>
+          <ul className="mt-5 grid max-w-[56ch] list-disc gap-2.5 text-pretty pl-5 text-text-secondary marker:text-selected-mark">
+            <li>The 8 teams that miss the playoffs add up their points from weeks {weeks}. There are no head-to-head games.</li>
+            <li>Each team gets a one-time bonus by regular-season seed: 0 for seed 9, 10 for seed 10, up to 70 for seed 16. Seeds go by record, then points scored.</li>
+            <li>The highest total gets the first pick next season, and so on down.</li>
+            <li>Ties go to the best week, then second-best, then third-best, then the top single-player score in a week.</li>
+          </ul>
+        </section>
+        <section>
+          <h2 className="heading-3 border-b-[3px] border-divider pb-2">{data.fieldProjected ? 'Projected playoff teams' : 'Playoff teams'}</h2>
+          <ol className="mt-3">
+            {data.playoffTeams.map((p, i) => (
+              <li key={p.id} value={p.seed} className={`grid grid-cols-[1.5rem_1fr_auto] gap-x-3 py-2 ${i ? 'border-t border-border' : ''}`}>
+                <span className="num text-right text-muted-foreground">{p.seed}</span>
+                <span className="min-w-0 break-words font-semibold">{p.name}{p.divisionWinner && <span className="block text-[0.875rem] font-normal text-text-secondary">Division winner</span>}</span>
+                <span className="num text-text-secondary">{p.record}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+    </PageShell>
   );
 }
