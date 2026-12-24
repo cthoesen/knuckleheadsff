@@ -1,15 +1,14 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
 import {
-  AlertOctagon, AlertTriangle, ArrowUpDown, Check, ChevronDown, CircleDashed,
-  Copy, Lock, Minus, Radio, RefreshCw, Search, Trophy, X,
+  AlertTriangle, ArrowUpDown, Check, CircleDashed, Lock, Minus, Radio, Search, Trophy, X,
 } from 'lucide-react';
-import { SiteFooter } from '../../components/gp/SiteFooter';
-import { LeagueTabs, SiteHeader, SiteTabBar } from '../../components/gp/SiteNav';
-import { copyText, formatFetched, toTsv } from '../../components/kff/SheetTools';
-import { LEAGUES as ALL_LEAGUES } from '../../../lib/leagues';
+import {
+  CopyForExcel, LeagueSelect, LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed,
+  ToggleChip, UnknownLeague, showPoints as show, td, tdWrap, th, useLeagueCode, useLeagueData,
+} from '../../components/gp/LeaguePage';
+import { formatFetched, toTsv } from '../../components/kff/SheetTools';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 
@@ -58,9 +57,7 @@ interface DraftOrderData {
   fetchedAt: string;
 }
 
-const LEAGUES: Record<string, string> = Object.fromEntries(ALL_LEAGUES.map((l) => [l.code, l.name]));
 const pts = (n: number) => n.toFixed(2); // plain, for Excel
-const show = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function statusLine(d: DraftOrderData) {
   const next = Number(d.season) + 1;
@@ -127,39 +124,10 @@ function CanLand({ p }: { p: Pick }) {
 }
 
 export default function DraftOrderPage() {
-  const code = String(useParams<{ league: string }>().league ?? '').toLowerCase();
-  const known = code in LEAGUES;
-  const CODE = code.toUpperCase();
-
-  const [data, setData] = useState<DraftOrderData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
+  const { code, known, CODE } = useLeagueCode();
+  const { data, error, isLoading, refreshing, load, refresh } = useLeagueData<DraftOrderData>('draft-order', code, known);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Group | 'all'>('all');
-  const router = useRouter();
-
-  async function load() {
-    try {
-      const res = await fetch(`/api/draft-order/${code}`, { cache: 'no-store' });
-      const json = await res.json();
-      if (!res.ok || json.error) throw new Error(json.error || 'Failed to load draft order');
-      setData(json);
-      setError(null);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setIsLoading(false);
-      setRefreshing(false);
-    }
-  }
-
-  useEffect(() => {
-    if (known) load();
-    else setIsLoading(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code]);
 
   // Refresh every two minutes while a playoff game is being played.
   const live = !!data?.live;
@@ -167,74 +135,19 @@ export default function DraftOrderPage() {
     if (!live) return;
     const id = setInterval(load, 120_000);
     return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live]);
+  }, [live, load]);
 
-  const next = data ? Number(data.season) + 1 : null;
-  const shell = (children: React.ReactNode) => (
-    <>
-      <SiteHeader active="tools" />
-      <main id="main" className="mx-auto max-w-page px-4 pb-14 pt-5 md:px-8 md:pb-16 md:pt-8">{children}</main>
-      <SiteFooter />
-      <SiteTabBar active="tools" />
-    </>
-  );
+  if (!known) return <UnknownLeague page="draft-order" code={code} />;
 
-  if (!known)
-    return shell(
-      <>
-        <h1 className="heading-2">No league called &ldquo;{code}&rdquo;</h1>
-        <p className="mt-3 text-text-secondary">There are four. Pick one that exists.</p>
-        <ul className="mt-6 grid max-w-xl gap-1">
-          {Object.entries(LEAGUES).map(([l, name]) => (
-            <li key={l}><a className="inline-block py-2 font-semibold text-link underline underline-offset-4 hover:text-link-hover" href={`/draft-order/${l}`}>{name}</a></li>
-          ))}
-        </ul>
-      </>
-    );
-
-  const title = (
-    <div className="flex items-center gap-4 md:gap-6">
-      <img src={`/images/brand/crests/${code}-logo.svg`} alt="" width={96} height={96} className="size-16 shrink-0 md:size-24" />
-      <div>
-        <h1 className="heading-1">{next ? `${next} ` : ''}{CODE} Draft Order</h1>
-        <p className="mt-1 text-text-secondary">{LEAGUES[code]}{data ? `. ${data.picks.length} teams.` : ''}</p>
-      </div>
-    </div>
-  );
-
-  if (isLoading)
-    return shell(
-      <>
-        {title}
-        <div className="mt-6"><LeagueTabs league={code} active="draft-order" /></div>
-        <p role="status" className="mt-6 text-text-secondary">Pulling the standings and bracket from MFL&hellip;</p>
-        <div aria-hidden className="mt-4 border-2 border-input">
-          <div className="h-11 bg-table-head" />
-          {Array.from({ length: 12 }, (_, i) => (
-            <div key={i} className="flex h-11 items-center gap-6 border-t border-border px-4">
-              <span className="h-3 w-5 bg-surface-raised" />
-              <span className="h-3 bg-surface-raised" style={{ width: `${28 + ((i * 7) % 18)}%` }} />
-            </div>
-          ))}
-        </div>
-      </>
-    );
-
-  const retry = () => { setRefreshing(true); load(); };
-  const refreshIcon = <RefreshCw aria-hidden className={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} />;
-
+  const title = `${data ? `${Number(data.season) + 1} ` : ''}${CODE} Draft Order`;
   if (!data)
-    return shell(
-      <>
-        {title}
-        <div className="mt-6"><LeagueTabs league={code} active="draft-order" /></div>
-        <div role="alert" className="mt-6 border-2 border-destructive-text p-5">
-          <p className="flex items-center gap-2 font-bold text-destructive-text"><AlertOctagon size={18} aria-hidden /> The draft order didn&apos;t load.</p>
-          <p className="mt-2 text-text-secondary">MFL may be busy. Wait a minute and try again. Details: {error}</p>
-          <Button className="mt-4" onClick={retry} disabled={refreshing}>{refreshIcon} Try again</Button>
-        </div>
-      </>
+    return (
+      <PageShell>
+        <LeagueTitle page="draft-order" code={code} title={title} />
+        {isLoading
+          ? <LoadingTable message="Pulling the standings and bracket from MFL&hellip;" />
+          : <LoadFailed what="The draft order" error={error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
     );
 
   const statusLabel = data.phase === 'final' ? 'Final' : data.live ? 'Live' : 'Projected';
@@ -257,11 +170,7 @@ export default function DraftOrderPage() {
   const rule = (i: number) =>
     i === 0 ? '' : blocks && groupOf(rows[i]) !== groupOf(rows[i - 1]) ? 'border-t-2 border-t-divider' : 'border-t border-t-border';
 
-  async function onCopy() {
-    const tsv = toTsv(COPY_COLUMNS.map(([h]) => h), data!.picks.map((p) => COPY_COLUMNS.map(([, f]) => f(p))));
-    setCopied((await copyText(tsv)) ? 'ok' : 'failed');
-    setTimeout(() => setCopied(null), 2500);
-  }
+  const copyRows = () => toTsv(COPY_COLUMNS.map(([h]) => h), data.picks.map((p) => COPY_COLUMNS.map(([, f]) => f(p))));
 
   const explainer = (
     <p className="max-w-[56ch] text-pretty text-text-secondary">
@@ -275,34 +184,13 @@ export default function DraftOrderPage() {
     { label: 'Season', value: data.season },
     { label: 'Pulled from MFL', value: formatFetched(data.fetchedAt) },
   ];
-  const th = 'h-11 px-3 xl:px-4 text-[0.9375rem] font-bold whitespace-nowrap';
-  const tdWrap = 'h-11 px-3 py-1.5 xl:px-4'; // text that may wrap
-  const td = `${tdWrap} whitespace-nowrap`;
-
-  return shell(
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5">
-        {title}
-        <dl className="grid w-full grid-cols-[auto_auto_1fr] border-2 border-input sm:w-auto">
-          {facts.map((f, i) => (
-            <div key={f.label} className={`px-2 py-2 min-[360px]:px-3 md:px-5 ${i ? 'border-l-2 border-input' : ''}`}>
-              <dt className="text-[0.8125rem] text-text-secondary">{f.label}</dt>
-              <dd className="num text-[0.9375rem] font-bold md:text-base">{f.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-
-      <div className="mt-5"><LeagueTabs league={code} active="draft-order" /></div>
+  return (
+    <PageShell>
+      <LeagueTitle page="draft-order" code={code} title={title} teams={data.picks.length} facts={facts} />
 
       <div className="mt-5 hidden md:block">{explainer}</div>
 
-      {error && (
-        <p role="alert" className="mt-4 flex items-start gap-2 font-semibold text-destructive-text">
-          <AlertOctagon size={18} aria-hidden className="mt-0.5 shrink-0" />
-          The refresh failed, so this is the order from {formatFetched(data.fetchedAt)}. {error}
-        </p>
-      )}
+      <RefreshFailed what="this is the order" error={error} fetchedAt={data.fetchedAt} />
 
       {data.seedingWarnings.length > 0 && (
         <div role="alert" className="mt-5 flex gap-3 border-2 border-warning p-4">
@@ -316,20 +204,7 @@ export default function DraftOrderPage() {
       )}
 
       <div className="mt-6 grid grid-cols-2 items-end gap-3 md:flex md:gap-4">
-        <div className="md:w-60">
-          <label htmlFor="league" className="mb-1 block text-[0.875rem] font-semibold text-text-secondary">League</label>
-          <div className="relative">
-            <select
-              id="league"
-              value={code}
-              onChange={(e) => router.push(`/draft-order/${e.target.value}`)}
-              className="h-11 w-full cursor-pointer appearance-none border-2 border-input bg-card pl-3 pr-9 font-semibold"
-            >
-              {Object.keys(LEAGUES).map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
-            </select>
-            <ChevronDown size={18} aria-hidden className="pointer-events-none absolute right-3 top-3.5" />
-          </div>
-        </div>
+        <div className="md:w-60"><LeagueSelect page="draft-order" code={code} /></div>
         <div className="md:w-72">
           <label htmlFor="team" className="mb-1 block text-[0.875rem] font-semibold text-text-secondary">Team</label>
           <div className="relative">
@@ -338,35 +213,22 @@ export default function DraftOrderPage() {
           </div>
         </div>
         <div className="col-span-2 grid grid-cols-[auto_1fr] gap-3 md:ml-auto md:flex">
-          <Button variant="outline" onClick={retry} disabled={refreshing} className="max-[359px]:px-3">{refreshIcon} Refresh</Button>
-          <Button onClick={onCopy} className="max-[359px]:px-3 md:min-w-44">
-            {copied === 'ok' ? <Check aria-hidden /> : <Copy aria-hidden />}
-            {copied === 'ok' ? 'Copied' : copied === 'failed' ? 'Copy failed' : 'Copy for Excel'}
-          </Button>
+          <RefreshButton refreshing={refreshing} onClick={refresh} />
+          <CopyForExcel getText={copyRows} what="Draft order" />
         </div>
       </div>
       <p role="status" className="sr-only">
-        {copied === 'ok' ? 'Draft order copied.' : copied === 'failed' ? 'Your browser blocked the copy.' : q || activeFilter !== 'all' ? `${rows.length} teams shown.` : ''}
+        {q || activeFilter !== 'all' ? `${rows.length} teams shown.` : ''}
       </p>
 
       {showRange && groups.length > 1 && (
         <div role="group" aria-label="Filter picks" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 py-1 md:mx-0 md:flex-wrap md:px-0">
-          {(['all', ...groups] as const).map((g) => {
-            const on = activeFilter === g;
-            return (
-              <button
-                key={g}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setFilter(g)}
-                className={`flex h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap border-2 px-3.5 text-[0.9375rem] font-bold transition-colors duration-150 ${on ? 'border-wheat bg-practice-olive text-white' : 'border-input hover:bg-surface-raised'}`}
-              >
-                {on && <Check size={16} aria-hidden />}
-                {g === 'all' ? 'All' : GROUP_LABEL[g]}
-                <span className="num font-normal">{g === 'all' ? data.picks.length : counts[g]}</span>
-              </button>
-            );
-          })}
+          {(['all', ...groups] as const).map((g) => (
+            <ToggleChip key={g} on={activeFilter === g} onClick={() => setFilter(g)}>
+              {g === 'all' ? 'All' : GROUP_LABEL[g]}
+              <span className="num font-normal">{g === 'all' ? data.picks.length : counts[g]}</span>
+            </ToggleChip>
+          ))}
         </div>
       )}
 
@@ -473,7 +335,7 @@ export default function DraftOrderPage() {
           </ul>
         </section>
       </div>
-    </>
+    </PageShell>
   );
 }
 

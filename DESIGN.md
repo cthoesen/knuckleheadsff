@@ -89,6 +89,8 @@ two on one page. The MFL skins in `public/css/` are separate and not covered her
 - Wide tables become a list below `lg`: the columns people came for on top, the rest on a second line. No
   sideways scrolling.
 - On phones the data comes before the explanation.
+- Per-league data pages build on `app/components/gp/LeaguePage.tsx`: title, facts, loading, error, refresh and
+  Copy for Excel.
 - Every restyled page ends with `SiteFooter`. League names, tools and MFL links come from `lib/leagues.ts`; add
   a new tool there and it shows on the homepage and the league's hub.
 

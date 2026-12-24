@@ -1,10 +1,14 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'next/navigation';
-import { Copy, Check, Download, Search } from 'lucide-react';
-import { ToolHeader } from '../../components/kff/ToolHeader';
-import { ActionButton, Stat, Td, Th, copyText, formatFetched, toTsv } from '../../components/kff/SheetTools';
+import React, { useMemo, useState } from 'react';
+import { Download, HeartPulse, Search } from 'lucide-react';
+import {
+  CopyForExcel, LeagueSelect, LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed,
+  SelectField, UnknownLeague, td, tdWrap, th, useLeagueCode, useLeagueData,
+} from '../../components/gp/LeaguePage';
+import { formatFetched, toTsv } from '../../components/kff/SheetTools';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
 
 type Cell = string | number;
 
@@ -24,41 +28,29 @@ interface RostersData {
   rows: Record<string, Cell>[];
 }
 
-const LEAGUES = ['kkl', 'kdl', 'mmh', 'bsb'];
+type PlayerRow = Record<string, Cell>;
+
 const ALL = 'all';
 
-export default function RostersPage() {
-  const code = String(useParams<{ league: string }>().league ?? '').toLowerCase();
-  const known = LEAGUES.includes(code);
-  const CODE = code.toUpperCase();
+/**
+ * Screen columns. The export keeps every column from the API; here the round
+ * and pick share one, "Rookie" sits by the name, and the team is the heading.
+ */
+const MONEY_KEYS = ['salary', 'contractYear', 'contractStatus', 'contractInfo'];
+const drafted = (r: PlayerRow) => (r.draftRound === '' || r.draftRound == null ? '' : `${r.draftRound}.${String(r.draftPick).padStart(2, '0')}`);
+const points = (v: Cell) => (v === '' || v == null ? '-' : Number(v).toFixed(2));
+const money = (key: string, v: Cell) => (v === '' || v == null ? '' : key === 'salary' ? `$${v}` : String(v));
 
-  const [data, setData] = useState<RostersData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+function Injury({ value }: { value: Cell }) {
+  if (!value) return null;
+  return <span className="inline-flex items-center gap-1.5 text-projected"><HeartPulse size={15} aria-hidden className="shrink-0" />{value}</span>;
+}
+
+export default function RostersPage() {
+  const { code, known, CODE } = useLeagueCode();
+  const { data, error, isLoading, refreshing, refresh } = useLeagueData<RostersData>('rosters', code, known);
   const [team, setTeam] = useState(ALL);
   const [search, setSearch] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!known) {
-      setError('Unknown league');
-      setIsLoading(false);
-      return;
-    }
-    async function load() {
-      try {
-        const res = await fetch(`/api/rosters/${code}`);
-        const json = await res.json();
-        if (!res.ok || json.error) throw new Error(json.error || 'Failed to load rosters');
-        setData(json);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    load();
-  }, [code, known]);
 
   /** What gets copied and downloaded: the chosen team, never the search. */
   const exportRows = useMemo(
@@ -66,164 +58,150 @@ export default function RostersPage() {
     [data, team]
   );
 
-  const shownRows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return exportRows;
-    return exportRows.filter((r) => [r.player, r.team, r.pos, r.nfl].some((v) => String(v).toLowerCase().includes(q)));
-  }, [exportRows, search]);
-
-  // Group on screen by team; the export stays one flat table.
+  const q = search.trim().toLowerCase();
+  // Grouped on screen by team; the export stays one flat table.
   const groups = useMemo(() => {
-    const map = new Map<string, Record<string, Cell>[]>();
-    for (const r of shownRows) {
-      const k = String(r.team);
-      if (!map.has(k)) map.set(k, []);
-      map.get(k)!.push(r);
+    const map = new Map<string, { name: string; rows: PlayerRow[] }>();
+    for (const r of exportRows) {
+      // MFL has "Last, First"; let people type it either way.
+      const flipped = String(r.player).split(', ').reverse().join(' ');
+      if (q && ![r.player, flipped, r.team, r.pos, r.nfl].some((v) => String(v).toLowerCase().includes(q))) continue;
+      const k = String(r.franchiseId);
+      if (!map.has(k)) map.set(k, { name: String(r.team).trim(), rows: [] });
+      map.get(k)!.rows.push(r);
     }
     return [...map.entries()];
-  }, [shownRows]);
+  }, [exportRows, q]);
+  const shown = groups.reduce((n, [, g]) => n + g.rows.length, 0);
 
-  const teamName = team === ALL ? 'All Teams' : data?.teams.find((t) => t.id === team)?.name ?? '';
+  if (!known) return <UnknownLeague page="rosters" code={code} />;
 
-  const handleCopy = async () => {
-    if (!data) return;
-    const tsv = toTsv(data.columns.map((c) => c.label), exportRows.map((r) => data.columns.map((c) => r[c.key])));
-    if (await copyText(tsv)) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
-
-  const scope = `min-h-screen league-${known ? code : 'kkl'}`;
-
-  if (isLoading)
+  const title = `${data ? `${data.season} ` : ''}${CODE} Rosters`;
+  if (!data)
     return (
-      <div className={scope} style={{ background: 'var(--bg-base)' }}>
-        <div style={{ display: 'grid', placeItems: 'center', minHeight: '60vh', fontFamily: 'var(--font-mono)', color: 'var(--league-color)' }}>
-          <span className="kff-blink">LOADING ROSTERS…</span>
-        </div>
-      </div>
+      <PageShell>
+        <LeagueTitle page="rosters" code={code} title={title} />
+        {isLoading
+          ? <LoadingTable message="Pulling every roster from MFL&hellip;" />
+          : <LoadFailed what="The rosters" error={error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
     );
 
-  if (error || !data)
-    return (
-      <div className={scope} style={{ background: 'var(--bg-base)', padding: 'var(--space-8)' }}>
-        <p style={{ color: 'var(--kff-red, #FF3B4E)', fontFamily: 'var(--font-mono)' }}>Error: {error}</p>
-      </div>
-    );
-
-  // The team name is the section heading on screen, and the IDs are only there
-  // for spreadsheet lookups.
-  const screenColumns = data.columns.filter((c) => !['team', 'playerId', 'franchiseId'].includes(c.key));
+  const teamName = data.teams.find((t) => t.id === team)?.name.trim();
   const csvHref = `/api/rosters/${code}?format=csv${team === ALL ? '' : `&team=${team}`}`;
-  const controlStyle: React.CSSProperties = {
-    padding: '8px 12px', borderRadius: 'var(--radius-xs)',
-    background: 'var(--bg-base)', border: '2px solid var(--kff-line-2)',
-    color: 'var(--kff-ink)', fontFamily: 'var(--font-body)', fontSize: 'var(--text-sm)',
-  };
+  const copyRows = () => toTsv(data.columns.map((c) => c.label), exportRows.map((r) => data.columns.map((c) => r[c.key])));
+
+  const labelOf = (key: string) => data.columns.find((c) => c.key === key)?.label ?? '';
+  // KDL calls both the roster spot and the contract tag "Status".
+  const moneyColumns = data.columns
+    .filter((c) => MONEY_KEYS.includes(c.key))
+    .map((c) => ({ ...c, label: c.label === 'Status' ? 'Contract' : c.label }));
+  const draftLabel = labelOf('draftRound').replace(/ Rd$/, '');
+  const pointsLabel = labelOf('points');
+  const facts = [
+    { label: 'Players', value: exportRows.length },
+    { label: 'Season', value: data.season },
+    { label: 'Pulled from MFL', value: formatFetched(data.fetchedAt) },
+  ];
 
   return (
-    <div className={scope} style={{ background: 'var(--bg-base)' }}>
-      <ToolHeader
-        code={CODE}
-        kicker={`${CODE} · LEAGUE REFERENCE`}
-        title={`${data.season} Rosters`}
-        backHref={`/${code}`}
-        backLabel={`${CODE} Hub`}
-      />
+    <PageShell>
+      <LeagueTitle page="rosters" code={code} title={title} teams={data.teams.length} facts={facts} />
+      <RefreshFailed what="these are the rosters" error={error} fetchedAt={data.fetchedAt} />
 
-      <div style={{ maxWidth: 'var(--container-xl)', margin: '0 auto', padding: 'var(--space-6) var(--space-4)' }}>
-        <div
-          style={{
-            display: 'flex', flexWrap: 'wrap', gap: 'var(--space-4)', alignItems: 'center',
-            justifyContent: 'space-between', marginBottom: 'var(--space-6)',
-            padding: 'var(--space-4) var(--space-5)', borderRadius: 'var(--radius-sm)',
-            background: 'var(--surface-inset)', border: '2px solid var(--kff-line)',
-          }}
-        >
-          <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap' }}>
-            <Stat label="Teams" value={String(data.teams.length)} />
-            <Stat label="Players" value={String(exportRows.length)} />
-            <Stat label="Pulled from MFL" value={formatFetched(data.fetchedAt)} />
-          </div>
-
-          <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap', alignItems: 'center' }}>
-            <select value={team} onChange={(e) => setTeam(e.target.value)} style={{ ...controlStyle, maxWidth: '100%' }} aria-label="Team">
-              <option value={ALL}>All teams</option>
-              {data.teams.map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-            </select>
-            <ActionButton onClick={handleCopy} primary>
-              {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? 'Copied' : 'Copy for Excel'}
-            </ActionButton>
-            <ActionButton href={csvHref}>
-              <Download size={15} /> CSV
-            </ActionButton>
+      <div className="mt-6 grid grid-cols-[6.5rem_minmax(0,1fr)] items-end gap-3 lg:flex lg:gap-4">
+        <div className="lg:w-28"><LeagueSelect page="rosters" code={code} /></div>
+        <div className="lg:w-64">
+          <SelectField id="team" label="Team" value={team} onChange={setTeam}>
+            <option value={ALL}>All teams</option>
+            {data.teams.map((t) => <option key={t.id} value={t.id}>{t.name.trim()}</option>)}
+          </SelectField>
+        </div>
+        <div className="col-span-2 lg:w-60">
+          <label htmlFor="player" className="mb-1 block text-[0.875rem] font-semibold text-text-secondary">Player</label>
+          <div className="relative">
+            <Search size={17} aria-hidden className="pointer-events-none absolute left-3 top-3.5 text-muted-foreground" />
+            <Input id="player" type="search" autoComplete="off" placeholder="Name or position" value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9" />
           </div>
         </div>
-
-        <div style={{ position: 'relative', maxWidth: 320, marginBottom: 'var(--space-5)' }}>
-          <Search size={15} style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--kff-ink-mute)' }} />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Find a player…"
-            style={{ ...controlStyle, width: '100%', paddingLeft: 34 }}
-          />
+        <div className="col-span-2 flex gap-2 sm:gap-3 lg:ml-auto">
+          <RefreshButton refreshing={refreshing} onClick={refresh} />
+          <Button asChild variant="outline" className="max-[359px]:px-3"><a href={csvHref}><Download aria-hidden /> CSV</a></Button>
+          <CopyForExcel getText={copyRows} what={teamName ? `${teamName} roster` : 'All rosters'} />
         </div>
+      </div>
+      <p className="mt-3 max-w-[70ch] text-pretty text-[0.9375rem] text-text-secondary">
+        Copy for Excel and CSV give you {teamName ?? 'every team'} in one table. The player search only changes what you see here.
+      </p>
+      <p role="status" className="sr-only">{q ? `${shown} players shown.` : ''}</p>
 
-        <div style={{ display: 'grid', gap: 'var(--space-6)' }}>
-          {groups.map(([name, rows]) => (
-            <section
-              key={name}
-              style={{ border: '2px solid var(--kff-line)', borderRadius: 'var(--radius-sm)', background: 'var(--surface-card)', overflow: 'hidden' }}
-            >
-              <header
-                className="kff-scanlines"
-                style={{
-                  padding: 'var(--space-3) var(--space-5)',
-                  borderBottom: '2px solid color-mix(in srgb, var(--league-color) 40%, transparent)',
-                  background: 'radial-gradient(120% 120% at 85% 0%, color-mix(in srgb, var(--league-color) 20%, transparent) 0%, transparent 60%), var(--surface-inset)',
-                  display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10,
-                }}
-              >
-                <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'var(--text-sm)', textTransform: 'uppercase', letterSpacing: 'var(--tracking-wide)', color: 'var(--kff-ink)' }}>
-                  {name}
-                </h2>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: 'var(--kff-ink-mute)', whiteSpace: 'nowrap' }}>
-                  {rows.length} players
-                </span>
-              </header>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
-                  <thead>
+      {groups.length === 0 ? (
+        <div className="mt-6 border-2 border-input p-6">
+          <p className="font-bold">No player matches &ldquo;{search.trim()}&rdquo;.</p>
+          <p className="mt-1 text-text-secondary">{teamName ? `Only ${teamName} is being searched.` : 'Check the spelling, or they may be a free agent.'}</p>
+          <Button variant="outline" className="mt-4" onClick={() => { setSearch(''); setTeam(ALL); }}>Show all players</Button>
+        </div>
+      ) : (
+        <div className="mt-8 grid gap-10">
+          {groups.map(([id, g]) => (
+            <section key={id} aria-labelledby={`team-${id}`}>
+              <div className="mb-3 flex items-baseline justify-between gap-4">
+                <h2 id={`team-${id}`} className="heading-4 min-w-0 break-words">{g.name}</h2>
+                <span className="num whitespace-nowrap text-[0.9375rem] text-text-secondary">{g.rows.length} {g.rows.length === 1 ? 'player' : 'players'}</span>
+              </div>
+              <div className="border-2 border-input">
+                {/* Below xl: position, player and points first; the rest below. */}
+                <div aria-hidden className="grid grid-cols-[2.75rem_1fr_auto] gap-x-2 bg-table-head px-3 py-2 text-[0.875rem] font-bold text-table-head-foreground xl:hidden">
+                  <span>Pos</span><span>Player</span><span>{pointsLabel}</span>
+                </div>
+                <ul className="xl:hidden">
+                  {g.rows.map((r, i) => {
+                    const contract = moneyColumns.filter((c) => r[c.key] !== '').map((c) => (c.key === 'salary' ? money(c.key, r[c.key]) : `${c.label} ${r[c.key]}`));
+                    const d = drafted(r);
+                    const details = [...contract, ...(d ? [`${draftLabel} ${d}`] : [])].join(', ');
+                    return (
+                      <li key={String(r.playerId)} className={`grid grid-cols-[2.75rem_1fr_auto] gap-x-2 px-3 py-2.5 ${i ? 'border-t border-border' : ''}`}>
+                        <span className="text-[0.9375rem] font-semibold leading-6 text-text-secondary">{r.pos}</span>
+                        <span className="min-w-0 break-words font-bold leading-6">{r.player}</span>
+                        <span className="num text-right leading-6">{points(r.points)}</span>
+                        <span className="col-span-2 col-start-2 flex flex-wrap gap-x-3 text-[0.9375rem] text-text-secondary">
+                          <span>{r.nfl}</span>
+                          {r.status !== 'Active' && <span>{r.status === 'IR' ? 'On IR' : r.status}</span>}
+                          {r.rookie && <span>Rookie</span>}
+                          <Injury value={r.injury} />
+                        </span>
+                        {details && <span className="num col-span-2 col-start-2 text-[0.875rem] text-muted-foreground">{details}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                <table className="hidden w-full table-fixed border-collapse xl:table">
+                  <thead className="bg-table-head text-table-head-foreground">
                     <tr>
-                      {screenColumns.map((c) => (
-                        <Th key={c.key} align={c.numeric ? 'right' : c.key === 'player' ? 'left' : 'center'}>{c.label}</Th>
-                      ))}
+                      <th scope="col" className={`${th} text-left`}>Player</th>
+                      <th scope="col" className={`${th} w-[4.5rem] text-left`}>Pos</th>
+                      <th scope="col" className={`${th} w-[4.5rem] text-left`}>NFL</th>
+                      <th scope="col" className={`${th} w-24 text-left`}>Roster</th>
+                      <th scope="col" className={`${th} w-40 text-left`}>Injury</th>
+                      {moneyColumns.map((c) => <th key={c.key} scope="col" className={`${th} ${moneyColumns.length > 2 ? 'w-24' : 'w-28'} text-right`}>{c.label}</th>)}
+                      <th scope="col" className={`${th} w-28 text-right`}>{draftLabel}</th>
+                      <th scope="col" className={`${th} w-28 text-right`}>{pointsLabel}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((r) => (
-                      <tr key={String(r.playerId)} style={{ borderTop: '1px solid var(--kff-line)' }}>
-                        {screenColumns.map((c) => (
-                          <Td
-                            key={c.key}
-                            align={c.numeric ? 'right' : c.key === 'player' ? 'left' : 'center'}
-                            mono={c.numeric}
-                            strong={c.key === 'player'}
-                            dim={c.key !== 'player' && !c.numeric}
-                          >
-                            {c.key === 'injury' && r.injury ? (
-                              <span style={{ color: '#FF8A7A' }}>{r.injury}</span>
-                            ) : r[c.key] === '' ? (
-                              <span style={{ color: 'var(--kff-ink-mute)' }}>—</span>
-                            ) : (
-                              r[c.key]
-                            )}
-                          </Td>
-                        ))}
+                    {g.rows.map((r, i) => (
+                      <tr key={String(r.playerId)} className={`${i ? 'border-t border-border' : ''} transition-colors duration-150 hover:bg-surface-raised`}>
+                        <th scope="row" className={`${tdWrap} text-left font-semibold`}>
+                          {r.player}{r.rookie && <span className="ml-2 text-[0.875rem] font-normal text-muted-foreground">Rookie</span>}
+                        </th>
+                        <td className={`${td} text-text-secondary`}>{r.pos}</td>
+                        <td className={`${td} text-text-secondary`}>{r.nfl}</td>
+                        <td className={`${td} ${r.status === 'Active' ? 'text-muted-foreground' : 'font-semibold'}`}>{r.status}</td>
+                        <td className={td}><Injury value={r.injury} /></td>
+                        {moneyColumns.map((c) => <td key={c.key} className={`${td} num text-right`}>{money(c.key, r[c.key])}</td>)}
+                        <td className={`${td} num text-right text-text-secondary`}>{drafted(r)}</td>
+                        <td className={`${td} num text-right font-semibold`}>{points(r.points)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -231,18 +209,8 @@ export default function RostersPage() {
               </div>
             </section>
           ))}
-          {groups.length === 0 && (
-            <p style={{ textAlign: 'center', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: 'var(--kff-ink-mute)' }}>
-              No players match “{search}”.
-            </p>
-          )}
         </div>
-
-        <p style={{ marginTop: 'var(--space-5)', fontFamily: 'var(--font-body)', fontSize: 'var(--text-xs)', color: 'var(--kff-ink-mute)' }}>
-          Copy for Excel and CSV export {teamName === 'All Teams' ? 'every team' : teamName} as one table with one value per cell,
-          including team, player ID and franchise ID columns for lookups. The search box only filters what is shown here.
-        </p>
-      </div>
-    </div>
+      )}
+    </PageShell>
   );
 }

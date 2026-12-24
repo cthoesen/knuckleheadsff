@@ -1,10 +1,13 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { useParams } from 'next/navigation';
-import { Copy, Check, Download } from 'lucide-react';
-import { ToolHeader } from '../../components/kff/ToolHeader';
-import { ActionButton, Stat, Td, Th, copyText, formatFetched, toTsv } from '../../components/kff/SheetTools';
+import React, { useState } from 'react';
+import { Download } from 'lucide-react';
+import {
+  CopyForExcel, LeagueSelect, LeagueTitle, LoadFailed, LoadingTable, PageShell, RefreshButton, RefreshFailed,
+  ToggleChip, UnknownLeague, showPoints, td, tdWrap, th, useLeagueCode, useLeagueData,
+} from '../../components/gp/LeaguePage';
+import { formatFetched, toTsv } from '../../components/kff/SheetTools';
+import { Button } from '../../components/ui/button';
 
 interface Row {
   rank: number;
@@ -34,8 +37,6 @@ interface StandingsData {
   fetchedAt: string;
   rows: Row[];
 }
-
-const LEAGUES = ['kkl', 'kdl', 'mmh', 'bsb'];
 
 const pct = (n: number) => (n >= 1 ? n.toFixed(3) : n.toFixed(3).replace(/^0/, ''));
 const record = (w: number, l: number, t: number) => `${w}-${l}${t ? `-${t}` : ''}`;
@@ -69,196 +70,133 @@ function rowsToTsv(rows: Row[]) {
   return toTsv(COPY_COLUMNS.map(([h]) => h), rows.map((r) => COPY_COLUMNS.map(([, f]) => f(r))));
 }
 
+/** "W3" and "L1" already say it; color only backs them up. */
+function Streak({ streak }: { streak: string }) {
+  return <span className={streak.startsWith('W') ? 'font-bold text-success' : 'text-text-secondary'}>{streak || '-'}</span>;
+}
+
 export default function StandingsPage() {
-  const code = String(useParams<{ league: string }>().league ?? '').toLowerCase();
-  const known = LEAGUES.includes(code);
-  const CODE = code.toUpperCase();
-
-  const [data, setData] = useState<StandingsData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const { code, known, CODE } = useLeagueCode();
+  const { data, error, isLoading, refreshing, refresh } = useLeagueData<StandingsData>('standings', code, known);
   const [view, setView] = useState<'overall' | 'division'>('overall');
-  const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    if (!known) {
-      setError('Unknown league');
-      setIsLoading(false);
-      return;
-    }
-    async function load() {
-      try {
-        const res = await fetch(`/api/standings/${code}`);
-        const json = await res.json();
-        if (!res.ok || json.error) throw new Error(json.error || 'Failed to load standings');
-        setData(json);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    load();
-  }, [code, known]);
+  if (!known) return <UnknownLeague page="standings" code={code} />;
 
-  const groups = useMemo(() => {
-    if (!data) return [];
-    if (view === 'overall' || data.divisions.length === 0) return [{ title: null as string | null, rows: data.rows }];
-    return data.divisions.map((d) => ({ title: d, rows: data.rows.filter((r) => r.division === d) }));
-  }, [data, view]);
-
-  const handleCopy = async () => {
-    if (!data) return;
-    if (await copyText(rowsToTsv(data.rows))) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
-
-  const scope = `min-h-screen league-${known ? code : 'kkl'}`;
-
-  if (isLoading)
+  const title = `${data ? `${data.season} ` : ''}${CODE} Standings`;
+  if (!data)
     return (
-      <div className={scope} style={{ background: 'var(--bg-base)' }}>
-        <div style={{ display: 'grid', placeItems: 'center', minHeight: '60vh', fontFamily: 'var(--font-mono)', color: 'var(--league-color)' }}>
-          <span className="kff-blink">LOADING STANDINGS…</span>
-        </div>
-      </div>
-    );
-
-  if (error || !data)
-    return (
-      <div className={scope} style={{ background: 'var(--bg-base)', padding: 'var(--space-8)' }}>
-        <p style={{ color: 'var(--kff-red, #FF3B4E)', fontFamily: 'var(--font-mono)' }}>Error: {error}</p>
-      </div>
+      <PageShell>
+        <LeagueTitle page="standings" code={code} title={title} />
+        {isLoading
+          ? <LoadingTable message="Pulling the standings from MFL&hellip;" />
+          : <LoadFailed what="The standings" error={error} refreshing={refreshing} onRetry={refresh} />}
+      </PageShell>
     );
 
   const hasDivisions = data.divisions.length > 0;
   const showTies = data.rows.some((r) => r.ties > 0 || r.divTies > 0);
+  const byDivision = view === 'division' && hasDivisions;
+  const groups = byDivision
+    ? data.divisions.map((d) => ({ name: d as string | null, rows: data.rows.filter((r) => r.division === d) }))
+    : [{ name: null as string | null, rows: data.rows }];
+  const games = Math.max(0, ...data.rows.map((r) => r.wins + r.losses + r.ties));
+  const facts = [
+    { label: 'Games', value: games },
+    { label: 'Season', value: data.season },
+    { label: 'Pulled from MFL', value: formatFetched(data.fetchedAt) },
+  ];
+  const wlt = (w: number, l: number, t: number) => (showTies ? `${w}-${l}-${t}` : record(w, l, 0));
 
   return (
-    <div className={scope} style={{ background: 'var(--bg-base)' }}>
-      <ToolHeader
-        code={CODE}
-        kicker={`${CODE} · LEAGUE REFERENCE`}
-        title={`${data.season} Standings`}
-        backHref={`/${code}`}
-        backLabel={`${CODE} Hub`}
-      />
+    <PageShell>
+      <LeagueTitle page="standings" code={code} title={title} teams={data.rows.length} facts={facts} />
+      <RefreshFailed what="these are the standings" error={error} fetchedAt={data.fetchedAt} />
 
-      <div style={{ maxWidth: 'var(--container-xl)', margin: '0 auto', padding: 'var(--space-6) var(--space-4)' }}>
-        <div
-          style={{
-            display: 'flex', flexWrap: 'wrap', gap: 'var(--space-4)', alignItems: 'center',
-            justifyContent: 'space-between', marginBottom: 'var(--space-6)',
-            padding: 'var(--space-4) var(--space-5)', borderRadius: 'var(--radius-sm)',
-            background: 'var(--surface-inset)', border: '2px solid var(--kff-line)',
-          }}
-        >
-          <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap' }}>
-            <Stat label="League" value={data.leagueName} />
-            <Stat label="Teams" value={String(data.rows.length)} />
-            <Stat label="Pulled from MFL" value={formatFetched(data.fetchedAt)} />
+      <div className="mt-6 flex flex-wrap items-end gap-3 md:gap-4">
+        <div className="w-24 sm:w-40"><LeagueSelect page="standings" code={code} /></div>
+        {hasDivisions && (
+          <div role="group" aria-label="Show standings" className="flex gap-2">
+            <ToggleChip on={!byDivision} onClick={() => setView('overall')}>Overall</ToggleChip>
+            <ToggleChip on={byDivision} onClick={() => setView('division')}>Divisions</ToggleChip>
           </div>
-
-          <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap', alignItems: 'center' }}>
-            {hasDivisions && (
-              <div style={{ display: 'flex', border: '2px solid var(--kff-line-2)', borderRadius: 'var(--radius-xs)', overflow: 'hidden' }}>
-                {(['overall', 'division'] as const).map((v) => (
-                  <button
-                    key={v}
-                    onClick={() => setView(v)}
-                    style={{
-                      padding: '7px 12px', border: 0, cursor: 'pointer',
-                      fontFamily: 'var(--font-display)', fontSize: 'var(--text-xs)', fontWeight: 600,
-                      letterSpacing: 'var(--tracking-wide)', textTransform: 'uppercase',
-                      background: view === v ? 'color-mix(in srgb, var(--league-color) 22%, transparent)' : 'transparent',
-                      color: view === v ? 'var(--kff-ink)' : 'var(--kff-ink-mute)',
-                    }}
-                  >
-                    {v === 'overall' ? 'Overall' : 'Divisions'}
-                  </button>
-                ))}
-              </div>
-            )}
-            <ActionButton onClick={handleCopy} primary>
-              {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? 'Copied' : 'Copy for Excel'}
-            </ActionButton>
-            <ActionButton href={`/api/standings/${code}?format=csv`} download={`${code}-standings-${data.season}.csv`}>
-              <Download size={15} /> CSV
-            </ActionButton>
-          </div>
+        )}
+        <div className="flex w-full gap-2 sm:gap-3 lg:ml-auto lg:w-auto">
+          <RefreshButton refreshing={refreshing} onClick={refresh} />
+          <Button asChild variant="outline" className="max-[359px]:px-3">
+            <a href={`/api/standings/${code}?format=csv`} download={`${code}-standings-${data.season}.csv`}><Download aria-hidden /> CSV</a>
+          </Button>
+          <CopyForExcel getText={() => rowsToTsv(data.rows)} what="Standings" />
         </div>
-
-        <div style={{ display: 'grid', gap: 'var(--space-6)' }}>
-          {groups.map((g) => (
-            <section
-              key={g.title ?? 'overall'}
-              style={{ border: '2px solid var(--kff-line)', borderRadius: 'var(--radius-sm)', background: 'var(--surface-card)', overflow: 'hidden' }}
-            >
-              {g.title && (
-                <header
-                  className="kff-scanlines"
-                  style={{
-                    padding: 'var(--space-3) var(--space-5)',
-                    borderBottom: '2px solid color-mix(in srgb, var(--league-color) 40%, transparent)',
-                    background: 'radial-gradient(120% 120% at 85% 0%, color-mix(in srgb, var(--league-color) 20%, transparent) 0%, transparent 60%), var(--surface-inset)',
-                  }}
-                >
-                  <h2 style={{ margin: 0, fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'var(--text-sm)', textTransform: 'uppercase', letterSpacing: 'var(--tracking-wide)', color: 'var(--kff-ink)' }}>
-                    {g.title}
-                  </h2>
-                </header>
-              )}
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
-                  <thead>
-                    <tr>
-                      <Th align="center">{g.title ? 'Div' : 'Rk'}</Th>
-                      <Th>Team</Th>
-                      {!g.title && hasDivisions && <Th>Division</Th>}
-                      <Th align="center">{showTies ? 'W-L-T' : 'W-L'}</Th>
-                      <Th align="center">Pct</Th>
-                      {hasDivisions && <Th align="center">Div</Th>}
-                      <Th align="right">PF</Th>
-                      <Th align="right">PA</Th>
-                      <Th align="right">Avg PF</Th>
-                      <Th align="right">Avg PA</Th>
-                      <Th align="center">Strk</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {g.rows.map((r) => (
-                      <tr key={r.franchiseId} style={{ borderTop: '1px solid var(--kff-line)' }}>
-                        <Td align="center" mono strong>{g.title ? r.divisionRank : r.rank}</Td>
-                        <Td strong>{r.team}</Td>
-                        {!g.title && hasDivisions && <Td dim>{r.division}</Td>}
-                        <Td align="center" mono>{showTies ? `${r.wins}-${r.losses}-${r.ties}` : record(r.wins, r.losses, 0)}</Td>
-                        <Td align="center" mono>{pct(r.pct)}</Td>
-                        {hasDivisions && <Td align="center" mono dim>{showTies ? `${r.divWins}-${r.divLosses}-${r.divTies}` : record(r.divWins, r.divLosses, 0)}</Td>}
-                        <Td align="right" mono>{r.pointsFor.toFixed(2)}</Td>
-                        <Td align="right" mono dim>{r.pointsAgainst.toFixed(2)}</Td>
-                        <Td align="right" mono>{r.avgPointsFor.toFixed(1)}</Td>
-                        <Td align="right" mono dim>{r.avgPointsAgainst.toFixed(1)}</Td>
-                        <Td align="center" mono>
-                          <span style={{ color: r.streak.startsWith('W') ? '#5FE08C' : r.streak.startsWith('L') ? '#FF8A7A' : 'var(--kff-ink-mute)' }}>
-                            {r.streak || '—'}
-                          </span>
-                        </Td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          ))}
-        </div>
-
-        <p style={{ marginTop: 'var(--space-5)', fontFamily: 'var(--font-body)', fontSize: 'var(--text-xs)', color: 'var(--kff-ink-mute)' }}>
-          Copy for Excel puts the full standings on your clipboard with one value per cell, in overall order, including division and
-          franchise ID columns for lookups.
-        </p>
       </div>
-    </div>
+
+      <div className="mt-6 grid gap-10">
+        {groups.map((g) => (
+          <section key={g.name ?? 'overall'} aria-label={g.name ?? 'Overall standings'}>
+            {g.name && <h2 className="heading-4 mb-3">{g.name}</h2>}
+            <div className="border-2 border-input">
+              {/* Phones: rank, team and record first; the rest on a second line. */}
+              <div aria-hidden className="grid grid-cols-[2rem_1fr_auto] gap-x-3 bg-table-head px-3 py-2 text-[0.875rem] font-bold text-table-head-foreground lg:hidden">
+                <span className="text-right">#</span><span>Team</span><span>{showTies ? 'W-L-T' : 'W-L'}</span>
+              </div>
+              <ol className="lg:hidden">
+                {g.rows.map((r, i) => (
+                  <li key={r.franchiseId} className={`grid grid-cols-[2rem_1fr_auto] gap-x-3 px-3 py-2.5 ${i ? 'border-t border-border' : ''}`}>
+                    <span className="num text-right text-lg font-bold leading-6">{byDivision ? r.divisionRank : r.rank}</span>
+                    <span className="min-w-0 break-words font-bold leading-6">{r.team}</span>
+                    <span className="num text-right font-bold leading-6">{wlt(r.wins, r.losses, r.ties)}</span>
+                    <span className="num col-span-2 col-start-2 mt-0.5 text-[0.9375rem] text-text-secondary">
+                      {showPoints(r.pointsFor)} PF, {showPoints(r.pointsAgainst)} PA
+                    </span>
+                    <span className="num col-span-2 col-start-2 mt-0.5 text-[0.875rem] text-muted-foreground">
+                      {hasDivisions && `${byDivision ? '' : `${r.division}, `}${wlt(r.divWins, r.divLosses, r.divTies)} in division, `}streak <Streak streak={r.streak} />
+                    </span>
+                  </li>
+                ))}
+              </ol>
+
+              <table className="hidden w-full border-collapse lg:table">
+                <thead className="bg-table-head text-table-head-foreground">
+                  <tr>
+                    <th scope="col" className={`${th} w-14 text-right`}><abbr title={byDivision ? 'Division rank' : 'Rank'} className="no-underline">#</abbr></th>
+                    <th scope="col" className={`${th} text-left`}>Team</th>
+                    {hasDivisions && !byDivision && <th scope="col" className={`${th} text-left`}>Division</th>}
+                    <th scope="col" className={`${th} text-right`}>{showTies ? 'W-L-T' : 'W-L'}</th>
+                    <th scope="col" className={`${th} text-right`}>Pct</th>
+                    {hasDivisions && <th scope="col" className={`${th} text-right`}><abbr title="Division record" className="no-underline">Div</abbr></th>}
+                    <th scope="col" className={`${th} text-right`}><abbr title="Points for" className="no-underline">PF</abbr></th>
+                    <th scope="col" className={`${th} text-right`}><abbr title="Points against" className="no-underline">PA</abbr></th>
+                    <th scope="col" className={`${th} text-right`}>Avg PF</th>
+                    <th scope="col" className={`${th} text-right`}>Avg PA</th>
+                    <th scope="col" className={`${th} text-right`}>Streak</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {g.rows.map((r, i) => (
+                    <tr key={r.franchiseId} className={`${i ? 'border-t border-border' : ''} transition-colors duration-150 hover:bg-surface-raised`}>
+                      <td className={`${td} num text-right font-bold`}>{byDivision ? r.divisionRank : r.rank}</td>
+                      <th scope="row" className={`${tdWrap} text-left font-semibold`}>{r.team}</th>
+                      {hasDivisions && !byDivision && <td className={`${tdWrap} text-text-secondary`}>{r.division}</td>}
+                      <td className={`${td} num text-right font-bold`}>{wlt(r.wins, r.losses, r.ties)}</td>
+                      <td className={`${td} num text-right`}>{pct(r.pct)}</td>
+                      {hasDivisions && <td className={`${td} num text-right text-text-secondary`}>{wlt(r.divWins, r.divLosses, r.divTies)}</td>}
+                      <td className={`${td} num text-right`}>{showPoints(r.pointsFor)}</td>
+                      <td className={`${td} num text-right text-text-secondary`}>{showPoints(r.pointsAgainst)}</td>
+                      <td className={`${td} num text-right`}>{r.avgPointsFor.toFixed(1)}</td>
+                      <td className={`${td} num text-right text-text-secondary`}>{r.avgPointsAgainst.toFixed(1)}</td>
+                      <td className={`${td} num text-right`}><Streak streak={r.streak} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <p className="mt-4 max-w-[56ch] text-pretty text-[0.9375rem] text-text-secondary">
+        Copy for Excel and CSV always give you the full standings in overall order, one value per cell, with division and
+        franchise ID columns for lookups.
+      </p>
+    </PageShell>
   );
 }
