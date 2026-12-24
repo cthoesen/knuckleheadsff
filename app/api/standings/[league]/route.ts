@@ -76,6 +76,8 @@ function toCsv(rows: StandingsRow[]) {
  *
  *   /api/standings/kkl              JSON for the standings page
  *   /api/standings/kkl?format=csv   CSV, for Excel's Data > From Web
+ *   /api/standings/kkl?view=hub     same JSON, shared for a minute at the edge so
+ *                                   hub visits on game day don't each call MFL
  *
  * Rows keep MFL's order, which already applies the league's tiebreakers, so
  * that order is the overall rank. Only names and divisions leave this route:
@@ -154,7 +156,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ leag
       divisions: [...divisionName.values()],
       fetchedAt: new Date().toISOString(),
       rows,
-    });
+    }, new URL(request.url).searchParams.get('view') === 'hub'
+      ? { headers: { 'Cache-Control': 'public, max-age=0, s-maxage=60' } }
+      : undefined);
   } catch (error: any) {
     console.error(`Standings (${code}) API Error:`, error);
     return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });

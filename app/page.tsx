@@ -1,164 +1,101 @@
-'use client';
-
-import { NavBar } from './components/kff/NavBar';
-import { Button } from './components/kff/Button';
-import { LeagueCard } from './components/kff/LeagueCard';
-import { HexScrollHero } from './components/kff/HexScrollHero';
-
-const LEAGUES = [
-  {
-    code: 'KKL',
-    name: 'Knuckleheads Keeper League',
-    tagline: 'Lock your keepers, win the offseason.',
-    playerSrc: '/images/shared/player-1.png',
-    tools: ['Keeper Analyzer', 'Trade Analyzer', 'Constitution'],
-    hubHref: '/kkl',
-    mflHref: 'https://www47.myfantasyleague.com/2026/home/45267#0',
-  },
-  {
-    code: 'KDL',
-    name: 'Knuckleheads Dynasty League',
-    tagline: 'Contracts, caps, and crowns.',
-    playerSrc: '/images/shared/player-4.png',
-    tools: ['Contract Manager', 'Unassigned Years', 'Tag Calculator', 'Trade Analyzer', 'Dead Money Tracker', 'Constitution'],
-    hubHref: '/kdl',
-    mflHref: 'https://www47.myfantasyleague.com/2026/home/68756#0',
-  },
-  {
-    code: 'MMH',
-    name: 'Monday Morning Hangover',
-    tagline: 'Salary-cap warfare with a hangover.',
-    playerSrc: '/images/shared/player-3.png',
-    tools: ['Salary Cap Manager', 'Trade Analyzer', 'Constitution'],
-    hubHref: '/mmh',
-    mflHref: 'https://www47.myfantasyleague.com/2026/home/72966#0',
-  },
-  {
-    code: 'BSB',
-    name: 'Blood, Sweat, and Beers',
-    tagline: 'Keepers, trades, and zero mercy.',
-    playerSrc: '/images/shared/player-2.png',
-    tools: ['Keeper Analyzer', 'Trade Analyzer', 'Constitution'],
-    hubHref: '/bsb',
-    mflHref: 'https://www47.myfantasyleague.com/2026/home/62908#0',
-  },
-];
-
-function Readout({ label, value }: { label: string; value: string }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-      <span style={{ fontFamily: 'var(--font-pixel)', fontSize: 'var(--pixel-2xs)', color: 'var(--kff-ink-mute)', letterSpacing: '0.06em' }}>{label}</span>
-      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-2xl)', lineHeight: 1, color: 'var(--kff-ink)' }}>{value}</span>
-    </div>
-  );
-}
+import { ExternalLink } from 'lucide-react';
+import { LEAGUES } from '../lib/leagues';
+import { GameProgram } from './components/gp/GameProgram';
+import { SiteFooter } from './components/gp/SiteFooter';
+import { SiteHeader, SiteTabBar } from './components/gp/SiteNav';
+import { StitchedPatch } from './components/gp/StitchedPatch';
+import { Button } from './components/ui/button';
 
 export default function Home() {
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--bg-base)' }}>
-      <NavBar
-        logoSrc="/images/shared/icons/knuckleheads-logo.svg"
-        links={[{ label: 'Gallery', href: '/gallery' }]}
-        leagues={[
-          { code: 'KKL', name: 'Keeper League', href: '/kkl' },
-          { code: 'KDL', name: 'Dynasty League', href: '/kdl' },
-          { code: 'MMH', name: 'Monday Morning Hangover', href: '/mmh' },
-          { code: 'BSB', name: 'Blood, Sweat & Beers', href: '/bsb' },
-        ]}
-        cta={{ label: 'Insert Coin ▸', href: '#leagues' }}
-      />
-
-      <main>
-        {/* Hero */}
-        <div className="hex-pin">
-        <section
-          className="kff-grid-bg kff-scanlines hex-pin-sticky"
-          data-hex-sticky
-          style={{ borderBottom: '2px solid var(--kff-line)', overflow: 'hidden' }}
-        >
-          <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(90% 80% at 78% 30%, color-mix(in srgb, var(--kff-yellow) 12%, transparent) 0%, transparent 55%)', pointerEvents: 'none' }} />
-          <div
-            className="grid grid-cols-1 md:grid-cols-2"
-            style={{
-              position: 'relative', zIndex: 4,
-              maxWidth: 'var(--container-xl)', margin: '0 auto',
-              gap: 'var(--space-6)', alignItems: 'center', padding: 'var(--space-8) var(--space-6)',
-            }}
-          >
-            <div>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontFamily: 'var(--font-pixel)', fontSize: 'var(--pixel-2xs)', color: 'var(--kff-yellow)', letterSpacing: '0.06em', marginBottom: 'var(--space-5)' }}>
-                <span className="kff-blink">▮</span> PLAYER 1 · COMMISSIONER MODE
-              </span>
-              <h1 style={{ margin: 0, fontFamily: 'var(--font-display)', fontWeight: 900, fontSize: 'clamp(38px, 6vw, var(--text-5xl))', lineHeight: 1.02, letterSpacing: 'var(--tracking-tight)', textTransform: 'uppercase', color: 'var(--kff-ink)' }}>
-                Dynasties are Built.<br />
-                <span style={{ color: 'var(--kff-yellow)', textShadow: 'var(--glow-yellow)' }}>Keepers are Crowned.</span>
-              </h1>
-              <p style={{ margin: 'var(--space-5) 0 0', maxWidth: 560, fontFamily: 'var(--font-body)', fontWeight: 500, fontSize: 'var(--text-lg)', lineHeight: 1.5, color: 'var(--kff-ink-dim)' }}>
-                Built by the commissioner. Feared by the league.
-              </p>
-              <div style={{ display: 'flex', gap: 'var(--space-3)', marginTop: 'var(--space-6)', flexWrap: 'wrap' }}>
-                <Button as="a" href="#leagues" variant="primary" size="lg">Select Your League ▸</Button>
-                <Button as="a" href="/gallery" variant="ghost" size="lg">Browse Gallery</Button>
-              </div>
-              <div style={{ display: 'flex', gap: 'var(--space-6)', marginTop: 'var(--space-7)' }}>
-                <Readout label="Leagues" value="4" />
-                <Readout label="Live Tools" value="15" />
-                <Readout label="Season" value="2026" />
-              </div>
-            </div>
-
-            <div className="hidden md:flex" style={{ position: 'relative', justifyContent: 'center' }}>
-              <div style={{ position: 'absolute', width: 460, height: 460, borderRadius: '50%', background: 'radial-gradient(circle, color-mix(in srgb, var(--kff-yellow) 22%, transparent) 0%, transparent 70%)', filter: 'blur(8px)' }} />
-              <HexScrollHero
-                src="/images/shared/hero-pixels.webp"
-                alt="Pixel-art receiver making a high-point catch over a defender"
-                maxHeight={560}
-                pinSelector=".hex-pin"
-                pinPeak={0.65}
-                releaseAt={0.5}
-                className="kff-pixelated"
-                style={{ position: 'relative', zIndex: 2, filter: 'drop-shadow(0 0 26px color-mix(in srgb, var(--kff-yellow) 32%, transparent))' }}
+    <GameProgram theme="light">
+      <SiteHeader active="home" />
+      <main id="main">
+        {/* On phones the skull comes first and is short, so the headline and the
+            first button still fit on one screen. */}
+        <section className="mx-auto grid max-w-page items-center gap-6 px-4 pb-12 pt-5 md:px-8 lg:grid-cols-[1fr_minmax(0,26rem)] lg:gap-10 lg:py-20">
+          <div className="pb-3 pr-3 lg:order-2">
+            <div
+              className="shadow-plate flex h-52 items-center justify-center border-[5px] border-ink-line bg-practice-olive bg-cover bg-center sm:h-72 lg:h-auto lg:aspect-[9/10]"
+              style={{ backgroundImage: 'url(/images/brand/halftone.png)' }}
+            >
+              <img
+                src="/images/brand/logos/kff-logo-detailed.svg"
+                alt="The Knuckleheads logo: a smirking skull in a red leather football helmet"
+                width={83}
+                height={99}
+                className="h-[90%] w-auto lg:h-[86%]"
               />
             </div>
           </div>
-        </section>
-        </div>
-
-        {/* League Command Centers */}
-        <section id="leagues" style={{ maxWidth: 'var(--container-xl)', margin: '0 auto', padding: 'var(--space-9) var(--space-6)' }}>
-          <header style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 'var(--space-5)', marginBottom: 'var(--space-7)', flexWrap: 'wrap' }}>
-            <div>
-              <span style={{ fontFamily: 'var(--font-pixel)', fontSize: 'var(--pixel-2xs)', color: 'var(--kff-yellow)', letterSpacing: '0.06em' }}>SELECT YOUR LEAGUE</span>
-              <h2 style={{ margin: '14px 0 0', fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 'var(--text-3xl)', letterSpacing: 'var(--tracking-wide)', textTransform: 'uppercase', color: 'var(--kff-ink)' }}>
-                League Command Centers
-              </h2>
-            </div>
-            <p style={{ margin: 0, maxWidth: 380, fontFamily: 'var(--font-body)', fontSize: 'var(--text-base)', color: 'var(--kff-ink-dim)', lineHeight: 1.5 }}>
-              Four leagues, each with its own hub of tools. Pick a cabinet and drop in.
+          <div>
+            <h1 className="heading-hero lg:text-[clamp(3.25rem,5.2vw,4.125rem)]">
+              <span className="block">Dynasties are Built.</span>
+              <span className="block text-vermilion">Keepers are Crowned.</span>
+            </h1>
+            <p className="mt-4 max-w-[34rem] text-lg text-text-secondary lg:mt-6 lg:text-xl">
+              Built by the commissioner. Feared by the leagues.
             </p>
-          </header>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 'var(--space-5)' }}>
-            {LEAGUES.map((lg) => (
-              <LeagueCard key={lg.code} {...lg} />
-            ))}
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row lg:mt-8">
+              <Button asChild className="h-12 border-ink-line px-7 text-base hover:border-ink-line"><a href="#leagues">Open your league</a></Button>
+              <Button asChild variant="outline" className="h-12 border-ink-line px-7 text-base"><a href="#tools">Go to the tools</a></Button>
+            </div>
           </div>
         </section>
 
-        {/* Footer */}
-        <footer style={{ borderTop: '2px solid var(--kff-line)', background: 'var(--kff-void)', textAlign: 'center', padding: 'var(--space-8) var(--space-6)' }}>
-          <div style={{ fontFamily: 'var(--font-pixel)', fontSize: 'var(--pixel-md)', color: 'var(--kff-yellow)', textShadow: 'var(--glow-yellow)' }}>
-            <span className="kff-blink">★</span> READY PLAYER ONE
+        <section id="leagues" aria-labelledby="leagues-title" className="mx-auto max-w-page scroll-mt-4 px-4 pb-16 md:px-8">
+          <h2 id="leagues-title" className="heading-2">Four leagues. One hub. Zero excuses.</h2>
+          <ul className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {LEAGUES.map((l) => (
+              <li key={l.code} className="flex flex-col">
+                <a href={`/${l.code}`} className="group block flex-1">
+                  <StitchedPatch className="flex items-center gap-4 p-4 transition-colors duration-150 group-hover:border-solid">
+                    <img src={`/images/brand/crests/${l.code}-logo.svg`} alt="" width={80} height={80} className="size-20 shrink-0" />
+                    <span>
+                      <span className="heading-6 block font-bold">{l.name}</span>
+                      <span className="mt-1 block text-[0.9375rem]">{l.teams} teams<span className="block">{l.blurb}</span></span>
+                    </span>
+                  </StitchedPatch>
+                </a>
+                <a href={l.mflLinks[0].href} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center gap-1.5 self-start text-[0.9375rem] font-semibold text-link underline-offset-4 hover:text-link-hover hover:underline">
+                  {l.code.toUpperCase()} on MFL <ExternalLink size={15} aria-hidden /><span className="sr-only">(opens in a new tab)</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section id="tools" aria-labelledby="tools-title" className="scroll-mt-0 border-t-4 border-ink-line bg-card py-14">
+          <div className="mx-auto max-w-page px-4 md:px-8">
+            <h2 id="tools-title" className="heading-2">Every tool, by league</h2>
+            <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-10 md:gap-x-8 lg:grid-cols-4">
+              {LEAGUES.map((l) => (
+                <div key={l.code}>
+                  <h3 className="heading-4 border-b-[3px] border-divider pb-1.5">
+                    <abbr title={l.name} className="no-underline">{l.code.toUpperCase()}</abbr>
+                  </h3>
+                  <ul>
+                    {l.tools.filter((t) => t.href).map((t) => (
+                      <li key={t.name} className="border-b border-border">
+                        <a
+                          href={t.href}
+                          {...(t.href!.endsWith('.pdf') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                          className="flex min-h-11 items-center py-2 text-[0.9375rem] font-semibold leading-tight underline-offset-4 hover:text-link hover:underline md:text-base"
+                        >
+                          {t.name}
+                          <span className="sr-only">, {l.code.toUpperCase()}{t.href!.endsWith('.pdf') ? ' (PDF, opens in a new tab)' : ''}</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </div>
-          <p style={{ margin: 'var(--space-4) auto var(--space-5)', maxWidth: 460, color: 'var(--kff-ink-dim)', fontSize: 'var(--text-base)' }}>
-            One hub for all four leagues. Run by the commissioner, powered by spite.
-          </p>
-          <Button as="a" href="/gallery" variant="primary">Browse the Gallery</Button>
-          <div style={{ marginTop: 'var(--space-6)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-xs)', color: 'var(--kff-ink-mute)', letterSpacing: '0.04em' }}>
-            KNUCKLEHEADSFF.COM · © 2026 · KKL · KDL · MMH · BSB
-          </div>
-        </footer>
+        </section>
       </main>
-    </div>
+      <SiteFooter />
+      <SiteTabBar active="home" />
+    </GameProgram>
   );
 }

@@ -33,7 +33,7 @@ const shareTechMono = Share_Tech_Mono({
 
 export const metadata = {
   title: 'Knuckleheads Fantasy Football',
-  description: 'Custom CSS, JavaScript, and assets for Knuckleheads Fantasy Football leagues',
+  description: 'Tools, standings and draft order for the four Knuckleheads fantasy football leagues.',
 }
 
 export default function RootLayout({

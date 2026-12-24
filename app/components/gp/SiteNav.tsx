@@ -1,19 +1,19 @@
 import React from 'react';
-import { ArrowRightLeft, BookOpen, Home, LayoutGrid } from 'lucide-react';
+import { Shield, BookOpen, Home, LayoutGrid } from 'lucide-react';
 
 type Section = 'home' | 'leagues' | 'tools' | 'history';
 
 // Plain links, not next/link: the arcade pages set their own global look, and a
 // full page load keeps the two from mixing while the restyle is under way.
-const items = (league?: string) => [
+const items = [
   { key: 'home' as Section, label: 'Home', href: '/', icon: Home },
-  { key: 'leagues' as Section, label: 'Leagues', href: '/#leagues', icon: ArrowRightLeft },
-  { key: 'tools' as Section, label: 'Tools', href: league ? `/${league}` : '/#leagues', icon: LayoutGrid },
+  { key: 'leagues' as Section, label: 'Leagues', href: '/#leagues', icon: Shield },
+  { key: 'tools' as Section, label: 'Tools', href: '/#tools', icon: LayoutGrid },
   { key: 'history' as Section, label: 'History', href: '/gallery', icon: BookOpen },
 ];
 
 /** Cream masthead with the red rule. Links move to <SiteTabBar> on phones. */
-export function SiteHeader({ active, league }: { active: Section; league?: string }) {
+export function SiteHeader({ active }: { active: Section }) {
   return (
     <header className="border-b-[5px] border-vermilion bg-header text-header-foreground">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:bg-press-ink focus:px-4 focus:py-2 focus:text-newsprint">
@@ -28,7 +28,7 @@ export function SiteHeader({ active, league }: { active: Section; league?: strin
           </span>
         </a>
         <nav aria-label="Main" className="hidden gap-8 md:flex">
-          {items(league).map((i) => (
+          {items.map((i) => (
             <a
               key={i.key}
               href={i.href}
@@ -45,13 +45,13 @@ export function SiteHeader({ active, league }: { active: Section; league?: strin
 }
 
 /** The same four links on every page, fixed to the bottom on phones. */
-export function SiteTabBar({ active, league }: { active: Section; league?: string }) {
+export function SiteTabBar({ active }: { active: Section }) {
   return (
     <nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t-2 border-newsprint bg-bar pb-[env(safe-area-inset-bottom)] text-bar-foreground md:hidden"
     >
-      {items(league).map((i) => (
+      {items.map((i) => (
         <a
           key={i.key}
           href={i.href}

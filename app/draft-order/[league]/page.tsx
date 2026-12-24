@@ -6,8 +6,10 @@ import {
   AlertOctagon, AlertTriangle, ArrowUpDown, Check, ChevronDown, CircleDashed,
   Copy, Lock, Minus, Radio, RefreshCw, Search, Trophy, X,
 } from 'lucide-react';
+import { SiteFooter } from '../../components/gp/SiteFooter';
 import { LeagueTabs, SiteHeader, SiteTabBar } from '../../components/gp/SiteNav';
 import { copyText, formatFetched, toTsv } from '../../components/kff/SheetTools';
+import { LEAGUES as ALL_LEAGUES } from '../../../lib/leagues';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 
@@ -56,12 +58,7 @@ interface DraftOrderData {
   fetchedAt: string;
 }
 
-const LEAGUES: Record<string, string> = {
-  kkl: 'Knuckleheads Keeper League',
-  kdl: 'Knuckleheads Dynasty League',
-  mmh: 'Monday Morning Hangover',
-  bsb: 'Blood, Sweat, and Beers',
-};
+const LEAGUES: Record<string, string> = Object.fromEntries(ALL_LEAGUES.map((l) => [l.code, l.name]));
 const pts = (n: number) => n.toFixed(2); // plain, for Excel
 const show = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -176,9 +173,10 @@ export default function DraftOrderPage() {
   const next = data ? Number(data.season) + 1 : null;
   const shell = (children: React.ReactNode) => (
     <>
-      <SiteHeader active="tools" league={known ? code : undefined} />
-      <main id="main" className="mx-auto max-w-page px-4 pb-28 pt-5 md:px-8 md:pb-16 md:pt-8">{children}</main>
-      <SiteTabBar active="tools" league={known ? code : undefined} />
+      <SiteHeader active="tools" />
+      <main id="main" className="mx-auto max-w-page px-4 pb-14 pt-5 md:px-8 md:pb-16 md:pt-8">{children}</main>
+      <SiteFooter />
+      <SiteTabBar active="tools" />
     </>
   );
 
