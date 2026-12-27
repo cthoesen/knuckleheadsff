@@ -1,0 +1,219 @@
+/* ===== GAME PROGRAM LOOK, ALL LEAGUES ===== */
+html { background: var(--page); }
+body { background: var(--page) !important; color: var(--text); font-family: var(--font-sans); font-variant-numeric: tabular-nums lining-nums; animation: none; }
+body td, body th, body input, body select, body textarea, body button { font-family: var(--font-sans); }
+body a { text-underline-offset: 0.2em; }
+body :focus-visible { outline: 3px solid var(--wheat) !important; outline-offset: 2px; }
+h1, h2, h3, h4 { font-family: var(--font-heading); font-kerning: none; font-variant-ligatures: none; letter-spacing: 0.045em; }
+
+/* Main menu */
+body .myfantasyleague_menu { background: var(--primary) !important; border-top: 0; border-bottom: 2px solid var(--edge); height: 3rem; }
+body .myfantasyleague_menu > ul > li > a { color: var(--on-primary) !important; font-weight: 600; font-size: 0.9375rem; text-transform: none; line-height: 3rem; padding-top: 0; padding-bottom: 0; }
+body .myfantasyleague_menu > ul > li:hover > a { background: var(--hover) !important; color: var(--ink) !important; }
+body .myfantasyleague_menu > ul > li.has-sub > a::after { border-top-color: currentColor; }
+body .myfantasyleague_menu ul li:hover > ul { top: 3rem; }
+body .myfantasyleague_menu ul ul ul, body .myfantasyleague_menu ul ul li:hover > ul { top: 0; }
+body .myfantasyleague_menu ul li ul { border-top: 0; background: var(--card); border: 1px solid var(--rule); }
+body .myfantasyleague_menu ul ul li { background: var(--card); }
+body .myfantasyleague_menu ul ul li a { color: var(--text-2) !important; text-transform: none; font-size: 0.9375rem; }
+body .myfantasyleague_menu ul ul li:hover > a { background: var(--raised) !important; color: var(--text) !important; }
+body .myfantasyleague_menu i, body .MFLSkinSelectionbtn { color: var(--on-primary) !important; }
+
+/* Banner */
+body .banner-container-full { background: var(--page); border-bottom: 0; }
+body .banner-container-wrap-full { padding: 0; }
+body .full_height_banner { display: block; width: 100%; }
+body .full_height_banner img { vertical-align: top; height: auto; }
+
+/* Shortcut bar */
+body .bannerlinkicons-full { margin-top: 1.5rem; }
+body .icon-bar-full .svg-iconlink { margin: 0; width: 4.25rem; animation: none; opacity: 1; }
+body .icon-bar-full .svg-iconlink:hover { transform: none; }
+body .svg-text { text-transform: none; font-size: 0.8125rem; line-height: 1.25; padding: 0.5rem 0 0; color: var(--text-2); }
+body .svg-iconlink:hover .svg-text { color: var(--text); }
+body .icon-bar-full .svg-icon { box-sizing: border-box; width: 3rem; height: 3rem; padding: 0.6875rem; background: var(--primary); border: 1px solid var(--edge); fill: var(--on-primary); color: var(--on-primary); filter: none; transform: none; animation: none !important; transition: none; }
+body .icon-bar-full a:hover .svg-icon { background: var(--hover); fill: var(--ink); color: var(--ink); filter: none; transform: none; }
+body .icon-bar-full .svg-icon.gp-crest { padding: 0; background: none; border: 0; }
+
+/* Headlines */
+body .ticker-wrapper { background: var(--card); border: 1px solid var(--rule); }
+body .bigHeading, body .bigHeading::after { background: none; border: 0; }
+body .bigHeading > span { font-family: var(--font-heading); font-weight: 700; letter-spacing: 0.045em; color: var(--title); text-transform: none; }
+body .bigHeading i { color: var(--link) !important; }
+body .ticker-header .title { font-style: normal; font-weight: 700; color: var(--text); }
+body .ticker-update { color: var(--text); }
+
+/* Tabs */
+body .myfantasyleague_tabmenu { background: var(--raised); border: 0; border-bottom: 2px solid var(--edge); margin-top: 1.5rem; }
+body .myfantasyleague_tabmenu #homepagetabs li { border: 0; background: none; }
+body .myfantasyleague_tabmenu #homepagetabs li a, body .myfantasyleague_tabmenu #homepagetabs li a label { text-transform: none; font-weight: 600; font-size: 0.9375rem; color: var(--text-2); }
+body .myfantasyleague_tabmenu #homepagetabs li:hover { background: var(--card); }
+body .myfantasyleague_tabmenu #homepagetabs li:hover a, body .myfantasyleague_tabmenu #homepagetabs li:hover a label { color: var(--text); }
+body .myfantasyleague_tabmenu #homepagetabs li.currenttab, body .myfantasyleague_tabmenu #homepagetabs li.currenttab:hover { background: var(--primary); }
+body .myfantasyleague_tabmenu #homepagetabs li.currenttab a, body .myfantasyleague_tabmenu #homepagetabs li.currenttab a label { color: var(--on-primary); font-weight: 700; }
+body #myfantasyleague_tabs ul.tabs, body .toggle_tabs ul, body ul.toggle_tabs, body #MFLHomepageTabs { background: var(--raised); }
+
+/* Modules and tables */
+body .mobile-wrap, body .settings-mobile-wrap, body .homepagemodule { background: var(--card) !important; border: 1px solid var(--rule) !important; border-radius: 0 !important; transition: none !important; box-shadow: none !important; }
+body .mobile-wrap .mobile-wrap, body .mobile-wrap > .homepagemodule { border: 0 !important; }
+body .homepagemodule, body .homepagemodule:hover { transform: none; animation: none; }
+body .mobile-wrap:has(> table > caption:not(.withfranchiseicon):first-child) { padding: 0 0 0.5rem; }
+body caption, body .homepagecolumn .homepagemodule caption, body #commissioner_setup table.two_column_layout th {
+  background: var(--primary) !important; color: var(--on-primary) !important; border: 0; border-image: none; border-bottom: 2px solid var(--edge);
+  font: 700 1.1875rem/1.3 var(--font-heading); font-kerning: none; font-variant-ligatures: none; letter-spacing: 0.045em; text-transform: none; text-shadow: none; padding: 0.625rem 1rem; margin: 0; animation: none; cursor: default; }
+body caption::before { content: none; }
+body caption span, body .homepagemodule.report caption span, body .report.addCaption caption span { padding: 0; }
+body caption a, body caption a:link, body caption a:visited, body caption .module_expand { color: var(--on-primary) !important; }
+body caption i { color: var(--on-primary) !important; }
+body caption .plus-toggle .toggle-btn { color: var(--on-primary); }
+body caption.withfranchiseicon, body .homepagemodule caption.withfranchiseicon { background: var(--card) !important; border-bottom: 3px solid var(--primary); }
+body caption.withfranchiseicon a, body caption.withfranchiseicon span { color: var(--link) !important; }
+body .report { border-collapse: collapse; }
+body .report th { background: var(--raised); color: var(--text-3); font-weight: 600; font-size: 0.875rem; padding: 0.5rem 0.5rem; text-transform: none; }
+body .report th a, body .report th a:link, body .report th a:visited { color: var(--text-3); }
+body .report .oddtablerow td, body .report .eventablerow td { background: none; color: var(--text); padding: 0.4375rem 0.5rem; border-top: 1px solid var(--rule); font-weight: 400; }
+body .report .oddtablerow:hover, body .report .eventablerow:hover { background: var(--raised); }
+body .report .newposition td, body .report .newposition th { border-top: 3px solid var(--primary) !important; }
+body .report .oddtablerow td a, body .report .eventablerow td a, body .report .oddtablerow td a:visited, body .report .eventablerow td a:visited { color: var(--link); }
+body .report .oddtablerow td a:hover, body .report .eventablerow td a:hover { color: var(--text); }
+body td:has(> img.standingslogo) { background: var(--primary); color: var(--on-primary); border-bottom: 2px solid var(--edge); font: 700 1.0625rem/1.3 var(--font-heading); font-kerning: none; letter-spacing: 0.045em; text-align: left; padding: 0.5rem 1rem; }
+body .h2hwlt { font-weight: 700 !important; }
+body .reportfooter td, body td.reportfooter { border-color: var(--rule); border-width: 1px 0 0; }
+
+/* Buttons and fields */
+body input[type="submit"], body input[type="button"], body input[type="reset"], body button.btn, body .button {
+  background: var(--primary); color: var(--on-primary) !important; border: 2px solid var(--edge) !important; font-weight: 700; text-transform: none; padding: 0.5rem 0.875rem; cursor: pointer; }
+body input[type="submit"]:hover, body input[type="button"]:hover, body input[type="reset"]:hover { background: var(--hover); color: var(--ink) !important; }
+body input[type="submit"]:active, body input[type="button"]:active { background: var(--primary-dark); color: var(--on-primary) !important; }
+body select, body textarea, body input[type="text"], body input[type="password"], body input[type="number"] { background: var(--page) !important; color: var(--text) !important; border: 1px solid var(--control) !important; }
+
+/* Home score strip */
+body .MFLGameTable, body .MFLNFLGameTable { background: var(--card); border: 1px solid var(--rule); }
+body .MFLPaceScore { color: var(--text-3) !important; font-style: normal; }
+body .MFLLiveScore, body .MFLNFLLiveScore { color: var(--text-2); font-weight: 500; animation: none; }
+body .MFLWinMarker, body .MFLNFLWinMarker { color: var(--positive); }
+
+/* Live scoring */
+body #LSscoringBox .franchise-box, body .matchup-box-scroll { background: var(--card); border: 1px solid var(--rule); border-radius: 0; }
+body .matchup-box-scroll { border-width: 2px; }
+body .matchup-box-scroll:hover { background: var(--raised); border-color: var(--control); }
+body .matchup-box-scroll.current, body .matchup-box-scroll.active, body .matchup-box-scroll.selected { background: var(--raised); border-color: var(--edge); box-shadow: inset 0 5px 0 var(--primary); }
+body .franchise-pp-scroll { color: var(--text-3) !important; font-style: normal; }
+body .franchise-score-scroll { color: var(--text) !important; }
+body #LSscoringBox .scoresContainer > div { background: none; border: 0; }
+body #LSscoringBox div.franchise-record { color: var(--text); font-weight: 700; }
+body #LSscoringBox .win_percentage_bar { background: var(--page) !important; border-radius: 0; }
+body #LSscoringBox .win_percentage_bar > div { background: var(--text-3) !important; color: var(--ink) !important; border-radius: 0; font-weight: 700; }
+body #LSscoringBox .win_percentage_bar > .greaterthan { background: var(--text) !important; }
+body #LSscoringBox .franchise-pmr-wrap { border: 1px solid var(--rule); }
+body #LSscoringBox .players-pmr-wrap { background: var(--raised); color: var(--text-3); }
+body #LSscoringBox .players-val-wrap { color: var(--text); }
+/* score digits: plain large numbers, no flip-board tiles */
+body #LSscoringBox div.franchise-score { display: flex; justify-content: flex-end; padding: 0.75rem 0.5rem 0.5rem; }
+body #LSscoringBox .franchise-box + .franchise-box div.franchise-score { justify-content: flex-start; }
+body #LSscoringBox div.franchise-score span { display: block; width: auto; min-width: 0; border: 0; background: none; font-size: 3.75rem; line-height: 1; }
+body #LSscoringBox div.franchise-score span.blank { display: none; }
+body #LSscoringBox div.franchise-score span::before, body #LSscoringBox div.franchise-score span::after, body #LSscoringBox div.franchise-score span a::before, body #LSscoringBox div.franchise-score span a::after { content: none; }
+body #LSscoringBox div.franchise-score span a { color: var(--text); font-weight: 700; }
+body #LSscoringBox .lsm_statusText { background: var(--raised); color: var(--title); font: 700 1.0625rem/1.3 var(--font-heading); letter-spacing: 0.045em; padding: 0.625rem 1rem; }
+body #LSscoringBox .player-row { border-top: 1px solid var(--rule); background: none; padding: 0.625rem 0.25rem; }
+body #LSscoringBox .player-row:hover, body #LSscoringBox .player-row.done { background: var(--raised); }
+body #LSscoringBox [class^="positionChange"] { border-top: 3px solid var(--primary); height: 0; background: none; }
+body #LSscoringBox .player-name h3 a { color: var(--link) !important; font: 700 1.0625rem/1.3 var(--font-sans); letter-spacing: 0; }
+body #LSscoringBox .game-status { font-style: normal; color: var(--text-2); }
+body #LSscoringBox .player-stats { color: var(--text-3); font-size: 0.8125rem; }
+body #LSscoringBox .player-live-score { color: var(--text); font-size: 1.25rem; }
+body #LSscoringBox .player-projected-score, body #LSscoringBox .lsPPTotalsPts { color: var(--text-3); font-style: normal; font-size: 0.875rem; }
+body #LSscoringBox .player-position { border-radius: 0; color: var(--ink); font-weight: 700; }
+body #LSscoringBox .player-image::before { color: var(--text) !important; background: var(--page); }
+
+/* Footer, quick button */
+body footer, body .footercontainer-outer { background: var(--card); border-top: 2px solid var(--edge); }
+body .f-title, body .f-title-icon { font-family: var(--font-heading); color: var(--title); text-transform: none; letter-spacing: 0.045em; }
+body .cyber-fab-main { background: var(--primary); color: var(--on-primary); border: 2px solid var(--edge); border-radius: 0; }
+body .cyber-fab-main:hover { background: var(--hover); color: var(--ink); transform: none; }
+body .cyber-fab-item { background: var(--card); color: var(--link); border: 1px solid var(--edge); border-radius: 0; }
+
+@media (prefers-reduced-motion: reduce) { body *, body *::before, body *::after { animation: none !important; transition: none !important; } }
+
+/* ===== Second pass: details that need to win over MFL script styles ===== */
+body a, body label, body span:not([class*="fa-"]), body p, body li, body div, body b, body strong { font-family: inherit; }
+body, body .myfantasyleague_menu, body .myfantasyleague_tabmenu, body .svg-iconlink, body #LSscoringBox, body .mobile-wrap, body footer { font-family: var(--font-sans); }
+body caption, body caption span:not([class*="fa-"]) { font-family: var(--font-heading) !important; }
+body caption:not(.withfranchiseicon)::before, body .homepagemodule caption:not(.withfranchiseicon)::before { content: none !important; display: none !important; background: none !important; }
+body .ticker-wrapper:not(:has(.bigHeading)) { border: 0; }
+body .bigHeading, body .bigHeading::before, body .bigHeading::after, body .bigHeading > span, body .bigHeading span span { background: none !important; border-color: transparent !important; }
+body .report td[class*="wlt"], body .report td.pf, body .report td.pa, body .report td.avgpf, body .report td.avgpa { white-space: nowrap; }
+body #standings td.ficon img.franchiseicon { max-width: 10rem; width: 100%; height: auto; }
+body td:has(> img.standingslogo) { text-align: left !important; }
+body #LSscoringBox .player-position { color: var(--ink) !important; font-weight: 700 !important; z-index: 1; }
+body #LSscoringBox div.franchise-score, body #LSscoringBox div.franchise-score span, body #LSscoringBox div.franchise-score span a { font-family: var(--font-sans) !important; letter-spacing: 0; }
+
+/* Leading score: weight and a mark, never color alone (classes come from gp-scores.js) */
+body .gp-trail, body #LSscoringBox .gp-trail span a { color: var(--text-2) !important; font-weight: 400 !important; }
+body .gp-lead, body #LSscoringBox .gp-lead span a { color: var(--text) !important; font-weight: 800 !important; }
+body .gp-lead::after { content: "\25B2" / "leading"; color: var(--positive); font: 800 0.65em/1 var(--font-sans); margin-left: 0.3em; align-self: center; }
+body .gp-lead.gp-final::after { content: "W" / "winner"; }
+body .franchise-score-scroll.gp-lead { display: flex; flex-flow: row; justify-content: flex-end; align-items: center; }
+body #LSscoringBox div.franchise-score.gp-lead::after { font-size: 1.5rem; }
+body .player-live-score.beat-projection { font-weight: 800; }
+
+@media only screen and (max-width: 48em) {
+  body .icon-bar-full .svg-iconlink { margin-right: 0.375rem; }
+  body .report tr > td.ficon, body .report tr > th.ficon { position: sticky; left: 0; z-index: 1; background: var(--card); border-right: 1px solid var(--rule); }
+  body .report tr > th.ficon { background: var(--raised); }
+  body #LSscoringBox div.franchise-score span { font-size: 2.125rem; }
+  body #LSscoringBox div.franchise-score.gp-lead::after { font-size: 0.875rem; }
+}
+
+/* ===== Third pass ===== */
+body a, body a:link, body a:visited, body a:active, body a:focus, body th, body th a:link, body th a:visited, body h1, body h2, body h3, body input, body label { font-family: var(--font-sans); }
+body h1, body h2, body h3, body caption, body .f-title, body .f-title-icon, body footer .f-title span, body .bigHeading > span { font-family: var(--font-heading) !important; }
+body .svgSprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+body .svg-icon.gp-crest .g { fill: var(--primary); }
+body .svg-icon.gp-crest .a { fill: var(--on-primary); }
+body .ticker-header, body .ticker-core-wrapper, body .ticker-wrapper { background: var(--card) !important; font-family: var(--font-sans) !important; }
+body caption .toggle-btn::before, body caption .toggle-btn::after, body caption .plus-toggle span::before, body caption .plus-toggle span::after { background-color: var(--on-primary) !important; }
+body .toggle-btn-main { border-radius: 0; }
+body .homepagecolumn .mobile-wrap:has(caption) { padding-left: 0; padding-right: 0; padding-top: 0; }
+body .homepagecolumn .mobile-wrap > table, body .homepagecolumn .mobile-wrap > div > table { width: 100%; }
+body .homepagecolumn .report td[class*="wlt"], body .homepagecolumn .report td.pf, body .homepagecolumn .report td.pa, body .homepagecolumn .report td.avgpf, body .homepagecolumn .report td.avgpa, body .homepagecolumn .report td.gb, body .homepagecolumn .report td.strk, body .homepagecolumn .report td.h2hpct { padding-left: 0.25rem; padding-right: 0.25rem; letter-spacing: 0; font-size: 0.875rem; }
+body #MFLBoxContainer .MFLLiveTeam img { max-height: 1.375rem; width: auto; }
+body #MFLBoxContainer .MFLLiveScore { letter-spacing: 0; white-space: nowrap; }
+body #MFLBoxContainer .MFLPaceScore span { font-style: normal; color: var(--text-3) !important; }
+body .matchup-box-scroll .franchise-pp-scroll { padding-right: 0.5rem; }
+body .historyNav input.inactive { opacity: 1 !important; background: var(--raised) !important; color: var(--text-2) !important; border-color: var(--rule) !important; }
+body .historyNav input.inactive:hover { background: var(--hover) !important; color: var(--ink) !important; }
+body .cal-event li.calendar_event_trade { color: var(--text); }
+body .cal-event li.calendar_event_trade::before { color: var(--negative); }
+body .cal-event li.calendar_event_waiver_lock::before { color: var(--info); }
+body .cal-event { border: 1px solid var(--rule) !important; }
+body .cal-event-desc { border: 0 !important; }
+body .cal-event:not(:has(li)) { display: none; }
+body .myfantasyleague_menu li.notification-icon-search, body .myfantasyleague_menu li.notification-icon-search > * { line-height: 3rem; vertical-align: top; }
+
+/* ===== Fourth pass ===== */
+body ul li.currenttab, body ul li.currenttab a, body ul li.currenttab a:link, body ul li.currenttab a:visited, body ul li.currenttab label, body ul li.currenttab span { color: var(--on-primary) !important; }
+body .toggle-btn-main::before, body .toggle-btn-main::after, body .toggle-btn-main span::before, body .toggle-btn-main span::after { background-color: var(--on-primary) !important; }
+body #MFLBoxContainer input.mflBoxButton { background: var(--raised) !important; color: var(--text) !important; border: 1px solid var(--edge) !important; padding: 0.1875rem 0.25rem; }
+body .ticker-wrapper *, body .ticker-wrapper *::before, body .ticker-wrapper *::after { background-image: none !important; font-family: inherit; }
+body .ticker-wrapper div { background-color: transparent !important; }
+body .ticker-wrapper .bigHeading { background-color: var(--card) !important; }
+body .ticker-wrapper i { font-family: "Font Awesome 6 Pro" !important; }
+body .historyNav input, body ul.tabs a, body ul li.currenttab a, body [id$="tabs"] li a { font-family: var(--font-sans) !important; text-transform: none; }
+@media only screen and (max-width: 48em) {
+  body #LSscoringBox .player-name h3 a { font-size: 0.875rem; }
+  body #LSscoringBox .player-live-score { font-size: 1rem; }
+  body #LSscoringBox .player-score-box { min-width: 2.75rem; margin: 0 0.125rem; }
+  body #LSscoringBox .player-stats, body #LSscoringBox .game-info > div, body #LSscoringBox .game-status, body #LSscoringBox .game-status > div { font-size: 0.6875rem !important; }
+  body #LSscoringBox .player-position { font-size: 0.6875rem; }
+}
+body #mm_sizing_head, body .mm_sizing_head { background: var(--raised) !important; }
+body .mm_sizing_head a { color: var(--ink) !important; }
+body .weekly-navbar .currentweek { color: var(--on-primary) !important; }
+/* The banner picture has its own green line; tuck it away and draw one that follows the chosen skin */
+body .banner-container-wrap-full { overflow: hidden; }
+body .full_height_banner img.desktop-only { margin-bottom: -0.35%; }
+body .full_height_banner img.mobile-only { margin-bottom: -1%; }
+body .banner-container-full { border-bottom: 3px solid var(--primary); }
+body .myfantasyleague_menu ul li ul li .mm_sizing_head a, body .myfantasyleague_menu .mm_sizing_head a, body .mm_sizing_head > a { color: var(--ink) !important; }

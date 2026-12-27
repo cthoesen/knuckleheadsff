@@ -1,0 +1,568 @@
+<!------------------------------------------------------>
+<!----------------- Start #1 - Header ------------------>
+<!------------------------------------------------------>
+
+<!-- Pre-resolve DNS and preconnect -->
+<link rel="dns-prefetch" href="https://www.mflscripts.com">
+<link rel="preconnect" href="https://www.mflscripts.com" crossorigin>
+
+<div id="body-kkl">
+
+<style>
+#tabmenu-wrap li#tab7 a:before, #tabmenu-wrap #tab_title.tab7:before{content:"\f155";}
+
+.rosters_full_display #roster_column_right div.mobile-wrap {
+  display: inline-block;
+  width: calc(50% - 0.625rem);
+  vertical-align: top;
+  margin: 0.625rem auto; /* this auto setting is what determines two columns when showing all rosters */
+}
+
+</style>
+
+<script>
+var lsmHPM = '8';          // set the # of the homepage message where you have installed the new scoreboard script
+const lsmHPMurl = `${baseURLDynamic}/${year}/options?L=${league_id}&O=247&SEQNO=${lsmHPM}`;
+$(document).ready(function () {
+   $.each(
+      $('a[href*="ajax_ls?L"]'),
+      function (index, value) {
+         $(value).removeClass('scoringLinkDisable');
+         $(this).attr('href', lsmHPMurl);
+      }
+   );
+});
+</script>
+
+<!-------------------------------------->
+<!---------- HEADER SECTION 1 ---------->
+<!-------------------------------------->
+<script>
+
+// TEMPLATE INCREASE-DECREASE FONT SIZE - MENU>HELP>CUSTOMIZE PAGE SIZE
+increaseFont = true;
+if (localStorage.hasOwnProperty("fontSize_" + year + "_" + league_id)) {
+  var SetStyle = localStorage.getItem("fontSize_" + year + "_" + league_id);
+  if (SetStyle !== "undefined") {
+    document.querySelector('html').setAttribute('style', SetStyle);
+  }
+}
+
+// TEMPLETE THEME FUNCTION TO SET SKIN COLORS
+function setTheme(year, league_id, themeName) {
+  if (typeof themeName !== 'string') {
+    throw new Error('Invalid themeName parameter');
+  }
+  localStorage.setItem(`theme_${year}_${league_id}`, themeName);
+  applyTheme(themeName);
+}
+function applyTheme(themeName) {
+  document.documentElement.className = themeName;
+}
+function getStoredTheme(year, league_id, defaultTheme) {
+  const storedTheme = localStorage.getItem(`theme_${year}_${league_id}`);
+  return storedTheme || defaultTheme;
+}
+(function() {
+  const defaultTheme = 'theme-kkl';
+  let storedTheme = getStoredTheme(year, league_id, defaultTheme);
+  // old color themes were retired: anyone who had one saved gets KKL Green
+  if (/^theme-(dk-.*|jade|cerulean|creamsicle)$/.test(storedTheme)) storedTheme = defaultTheme;
+  applyTheme(storedTheme);
+})();
+</script>
+
+<!-------------------------------------->
+<!---------- HEADER SECTION 2 ---------->
+<!-------------------------------------->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="shortcut icon" href="https://www.mflscripts.com/ImageDirectory/script-images/favicon.ico" type="image/x-icon" />
+<script>
+document.title = 'Knuckleheads Keeper League (KKL)';
+const linkRelIco = document.createElement('link');
+linkRelIco.setAttribute('href', 'https://www.mflscripts.com/ImageDirectory/script-images/favicon.ico');
+linkRelIco.setAttribute('rel', 'shortcut icon');
+linkRelIco.setAttribute('type', 'image/x-icon');
+document.head.appendChild(linkRelIco);
+</script>
+
+<!-------------------------------------->
+<!---------- HEADER SECTION 3 ---------->
+<!-------------------------------------->
+<div class="MFLSkinSelection">
+<i class="fa-regular fa-paintbrush MFLSkinSelectionbtn" aria-hidden="true" title="Select Skin Color"></i>
+<div class="ThemeSwith_overlay" style="display:none"></div>
+<div id="myMFLSkinSelection" class="MFLSkinSelection-content" style="display:none">
+<div id="popup-selectLeagues-caption" style="position:relative">Select Skin<span id="MFLPlayerPopupClose" class="as_close_btn" style="transform:none;top:0;right:0;font-size:0.813rem;font-family:'Open Sans',sans-serif">X</span></div>
+
+<a href="#" onclick="setTheme('theme-kkl')" style="color:#fff;cursor:pointer"><i class="fa-regular fa-paintbrush" aria-hidden="true" title="KKL Green"></i>KKL Green</a>
+
+<a href="#" onclick="setTheme('theme-niners')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/SFO.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">49ers</a>
+<a href="#" onclick="setTheme('theme-bears')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/CHI.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Bears</a>
+<a href="#" onclick="setTheme('theme-bengals')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/CIN.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Bengals</a>
+<a href="#" onclick="setTheme('theme-bills')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/BUF.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Bills</a>
+<a href="#" onclick="setTheme('theme-broncos')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/DEN.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Broncos</a>
+<a href="#" onclick="setTheme('theme-browns')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/CLE.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Browns</a>
+<a href="#" onclick="setTheme('theme-bucs')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/TBB.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Bucs</a>
+<a href="#" onclick="setTheme('theme-cardinals')" style="color:#fff;cursor:pointer;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/ARI.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Cardinals</a>
+<a href="#" onclick="setTheme('theme-chargers')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/LAC.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Chargers</a>
+<a href="#" onclick="setTheme('theme-chiefs')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/KCC.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Chiefs</a>
+<a href="#" onclick="setTheme('theme-colts')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/IND.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Colts</a>
+<a href="#" onclick="setTheme('theme-commanders')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/WAS.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Commanders</a>
+<a href="#" onclick="setTheme('theme-cowboys')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/DAL.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Cowboys</a>
+<a href="#" onclick="setTheme('theme-dolphins')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/MIA.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Dolphins</a>
+<a href="#" onclick="setTheme('theme-eagles')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/PHI.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Eagles</a>
+<a href="#" onclick="setTheme('theme-falcons')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/ATL.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Falcons</a>
+<a href="#" onclick="setTheme('theme-giants')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/NYG.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Giants</a>
+<a href="#" onclick="setTheme('theme-jaguars')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/JAC.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Jaguars</a>
+<a href="#" onclick="setTheme('theme-jets')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/NYJ.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Jets</a>
+<a href="#" onclick="setTheme('theme-lions')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/DET.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Lions</a>
+<a href="#" onclick="setTheme('theme-packers')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/GBP.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Packers</a>
+<a href="#" onclick="setTheme('theme-panthers')" style="color:#fff"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/CAR.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Panthers</a>
+<a href="#" onclick="setTheme('theme-patriots')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/NEP.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Patriots</a>
+<a href="#" onclick="setTheme('theme-raiders')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/OAK.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Raiders</a>
+<a href="#" onclick="setTheme('theme-rams')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/LAR.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Rams</a>
+<a href="#" onclick="setTheme('theme-ravens')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/BAL.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Ravens</a>
+<a href="#" onclick="setTheme('theme-saints')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/NOS.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Saints</a>
+<a href="#" onclick="setTheme('theme-seahawks')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/SEA.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Seahawks</a>
+<a href="#" onclick="setTheme('theme-steelers')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/PIT.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Steelers</a>
+<a href="#" onclick="setTheme('theme-texans')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/HOU.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Texans</a>
+<a href="#" onclick="setTheme('theme-titans')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/TEN.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Titans</a>
+<a href="#" onclick="setTheme('theme-vikings')" style="color:#fff;cursor:pointer"><img src="https://www.mflscripts.com/ImageDirectory/script-images/nflTeamsvg_2/MIN.svg" style="width:1.875rem;margin-right:0.625rem;max-height:1.25rem">Vikings</a>
+</div></div>
+
+
+<!-------------------------------------->
+<!---------- HEADER SECTION 4 ---------->
+<!-------------------------------------->
+
+
+<!-- LOAD CUSTOM BANNER -->
+
+<div class="banner-container-full">
+	<div class="banner-container-wrap-full">
+		<a class="full_height_banner" href="//%HOST%/%YEAR%/home/%LEAGUEID%" title="Return to home page">
+
+	<!-- INSERT URL PATH OF YOUR OWN CUSTOM BANNER - RECOMMENDED DEMISIONS ARE 1148px wide and 220px tall -->
+	<img src="https://knuckleheadsff.com/images/league/kkl/kkl-banner-clubhouse.webp" alt="Knuckleheads Keeper League" class="desktop-only">
+        <img src="https://knuckleheadsff.com/images/league/kkl/kkl-banner-clubhouse-small.webp" alt="Knuckleheads Keeper League" class="mobile-only">
+
+		</a>
+	</div>
+</div>  <!--- Close banner-container-full --->
+
+<!-- LOAD SVG ICONS FROM EXTERNAL SVG SPRITES FILE -->
+
+<!-- <script> -->
+  <!-- const ajax = new XMLHttpRequest(); -->
+  <!-- ajax.open( "GET" , "https://knuckleheadsff.com/images/shared/icons/svg-sprites.svg" , true ); -->
+  <!-- ajax.send(); -->
+  <!-- ajax.onload = function (e) { -->
+  <!-- const div = document .createElement( "div" ); -->
+  <!-- div.className = "svgSprite" ; -->
+  <!-- div.innerHTML = ajax.responseText; -->
+  <!-- document .body.insertBefore(div, document .body.childNodes[ 0 ]); -->
+  <!-- }; -->
+<!-- </script> -->
+
+<!-- LOAD ICONS UNDER BANNER -->
+
+<div class="bannerlinkicons-full">
+
+	<div class="icon-bar-full">
+
+<!-- Knuckleheadsff SVG -->
+<a class="svg-iconlink" href="https://knuckleheadsff.com/" target="_blank">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M128,16C70.65,16,24,60.86,24,116c0,34.1,18.27,66,48,84.28V216a16,16,0,0,0,16,16h8a4,4,0,0,0,4-4V200.27a8.17,8.17,0,0,1,7.47-8.25,8,8,0,0,1,8.53,8v28a4,4,0,0,0,4,4h16a4,4,0,0,0,4-4V200.27a8.17,8.17,0,0,1,7.47-8.25,8,8,0,0,1,8.53,8v28a4,4,0,0,0,4,4h8a16,16,0,0,0,16-16V200.28C213.73,182,232,150.1,232,116,232,60.86,185.35,16,128,16ZM92,152a20,20,0,1,1,20-20A20,20,0,0,1,92,152Zm72,0a20,20,0,1,1,20-20A20,20,0,0,1,164,152Z"/></svg>
+<div class="svg-text">Knuckle<br>Heads</div>
+</a>
+
+
+<!-- STANDINGS SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/standings?L=%LEAGUEID%">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M240,200h-8V144a16,16,0,0,0-16-16H176V56a16,16,0,0,0-16-16H96A16,16,0,0,0,80,56V88H40a16,16,0,0,0-16,16v96H16a8,8,0,0,0,0,16H240a8,8,0,0,0,0-16ZM80,200H40V104H80Zm60-64a8,8,0,0,1-16,0V107.1l-1.47.49a8,8,0,0,1-5.06-15.18l12-4A8,8,0,0,1,140,96Zm76,64H176V144h40Z"/></svg>
+<div class="svg-text">League<br>Standings</div>
+</a>
+
+
+<!-- SELECT KEEPERS SVG -->
+<!-- <a class="svg-iconlink" href="//%HOST%/%YEAR%/options?L=%LEAGUEID%&O=144">
+<svg class="svg-icon icon-keeper-check anim-hover-glow-pulse" viewBox="0 0 99 97.54">
+<use xlink:href="#icon-keeper-check"></use>
+</svg>
+<div class="svg-text">Select<br>Keepers</div>
+</a> -->
+
+
+<!-- SCOREBOARD SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/ajax_ls?L=%LEAGUEID%">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M168,128a40,40,0,1,1-40-40A40,40,0,0,1,168,128Zm40,0a79.74,79.74,0,0,0-20.37-53.33,8,8,0,1,0-11.92,10.67,64,64,0,0,1,0,85.33,8,8,0,0,0,11.92,10.67A79.79,79.79,0,0,0,208,128ZM80.29,85.34A8,8,0,1,0,68.37,74.67a79.94,79.94,0,0,0,0,106.67,8,8,0,0,0,11.92-10.67,63.95,63.95,0,0,1,0-85.33Zm158.28-4A119.48,119.48,0,0,0,213.71,44a8,8,0,1,0-11.42,11.2,103.9,103.9,0,0,1,0,145.56A8,8,0,1,0,213.71,212,120.12,120.12,0,0,0,238.57,81.29ZM32.17,168.48A103.9,103.9,0,0,1,53.71,55.22,8,8,0,1,0,42.29,44a119.87,119.87,0,0,0,0,168,8,8,0,1,0,11.42-11.2A103.61,103.61,0,0,1,32.17,168.48Z"/></svg>
+<div class="svg-text">Live<br>Scoring</div>
+</a>
+
+
+<!-- LINEUP SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/lineup?L=%LEAGUEID%">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M108,188a32,32,0,1,1-32-32A32,32,0,0,1,108,188ZM53.66,117.66,68,103.31l14.34,14.35a8,8,0,0,0,11.32-11.32L79.31,92,93.66,77.66A8,8,0,0,0,82.34,66.34L68,80.69,53.66,66.34A8,8,0,0,0,42.34,77.66L56.69,92,42.34,106.34a8,8,0,0,0,11.32,11.32ZM215.31,188l14.35-14.34a8,8,0,0,0-11.32-11.32L204,176.69l-14.34-14.35a8,8,0,0,0-11.32,11.32L192.69,188l-14.35,14.34a8,8,0,0,0,11.32,11.32L204,199.31l14.34,14.35a8,8,0,0,0,11.32-11.32ZM165.66,50.34,163.31,48H184a8,8,0,0,0,0-16H144a8,8,0,0,0-8,8V80a8,8,0,0,0,16,0V59.31l2.34,2.35c17.93,17.93,17.9,35.4,14.71,46.9-4.64,16.77-19.36,31.77-35,35.68A8,8,0,0,0,136,160a8.13,8.13,0,0,0,1.95-.24c21.21-5.3,40.35-24.6,46.53-46.93C190.58,90.78,183.9,68.59,165.66,50.34Z"/></svg>
+<div class="svg-text">Set<br>Lineup</div>
+</a>
+
+
+<!-- DRAFT SVG -->
+<!-- <a class="svg-iconlink" href="//%HOST%/%YEAR%/options?L=%LEAGUEID%&O=52"> --> <!--Use this link for Live Draft Room-->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/options?L=%LEAGUEID%&O=17">  <!--Use this for Draft Results before and after live draft-->
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M200,32H163.74a47.92,47.92,0,0,0-71.48,0H56A16,16,0,0,0,40,48V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm-72,0a32,32,0,0,1,32,32H96A32,32,0,0,1,128,32Zm32,128H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Z"/></svg>
+<div class="svg-text">Draft<br>Results</div> <!--Update to Draft Results or Live Draft depending on link above-->
+</a>                 
+
+
+<!-- ADD DROP SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/add_drop?L=%LEAGUEID%">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M84,120a44,44,0,1,1,44,44A44,44,0,0,1,84,120Zm126.16,57.18a8.21,8.21,0,0,0-10.86,2.41,87.42,87.42,0,0,1-5.52,6.85A79.76,79.76,0,0,0,172,165.1a4,4,0,0,0-4.84.32,59.8,59.8,0,0,1-78.26,0A4,4,0,0,0,84,165.1a79.71,79.71,0,0,0-21.79,21.31A87.66,87.66,0,0,1,40.37,136h15.4a8.2,8.2,0,0,0,6.69-3.28,8,8,0,0,0-.8-10.38l-24-24a8,8,0,0,0-11.32,0l-24,24a8,8,0,0,0-.8,10.38A8.2,8.2,0,0,0,8.23,136H24.3a104,104,0,0,0,188.18,52.67A8,8,0,0,0,210.16,177.18Zm45.23-52.24A8,8,0,0,0,248,120H231.7A104,104,0,0,0,43.52,67.33a8,8,0,0,0,13,9.34A88,88,0,0,1,215.63,120H200a8,8,0,0,0-5.66,13.66l24,24a8,8,0,0,0,11.32,0l24-24A8,8,0,0,0,255.39,124.94Z"/></svg>
+<div class="svg-text">Add-Drop<br>Players</div>
+</a>
+
+ 
+<!-- PLAYER RESEARCH SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/top?L=%LEAGUEID%&SEARCHTYPE=BASIC&COUNT=150&YEAR=%YEAR%&START_WEEK=1&END_WEEK=17&CATEGORY=freeagent&POSITION=*&DISPLAY=points&TEAM=*">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM200,192H56a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v76.69l34.34-34.35a8,8,0,0,1,11.32,0L128,132.69,172.69,88H144a8,8,0,0,1,0-16h48a8,8,0,0,1,8,8v48a8,8,0,0,1-16,0V99.31l-50.34,50.35a8,8,0,0,1-11.32,0L104,131.31l-40,40V176H200a8,8,0,0,1,0,16Z"/></svg>
+<div class="svg-text">Player<br>Stats</div>
+</a>
+ 
+
+<!-- TRADES SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/options?L=%LEAGUEID%&O=05">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M254.3,107.91,228.78,56.85a16,16,0,0,0-21.47-7.15L182.44,62.13,130.05,48.27a8.14,8.14,0,0,0-4.1,0L73.56,62.13,48.69,49.7a16,16,0,0,0-21.47,7.15L1.7,107.9a16,16,0,0,0,7.15,21.47l27,13.51,55.49,39.63a8.06,8.06,0,0,0,2.71,1.25l64,16a8,8,0,0,0,7.6-2.1l40-40,15.08-15.08,26.42-13.21a16,16,0,0,0,7.15-21.46Zm-54.89,33.37L165,113.72a8,8,0,0,0-10.68.61C136.51,132.27,116.66,130,104,122L147.24,80h31.81l27.21,54.41Zm-41.87,41.86L99.42,168.61l-49.2-35.14,28-56L128,64.28l9.8,2.59-45,43.68-.08.09a16,16,0,0,0,2.72,24.81c20.56,13.13,45.37,11,64.91-5L188,152.66Zm-25.72,34.8a8,8,0,0,1-7.75,6.06,8.13,8.13,0,0,1-1.95-.24L80.41,213.33a7.89,7.89,0,0,1-2.71-1.25L51.35,193.26a8,8,0,0,1,9.3-13l25.11,17.94L126,208.24A8,8,0,0,1,131.82,217.94Z"/></svg>
+<div class="svg-text">Trade<br>Players</div>
+</a>
+
+
+<!-- INJURED RESERVE SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/options?L=%LEAGUEID%&O=18">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M216,56H176V48a24,24,0,0,0-24-24H104A24,24,0,0,0,80,48v8H40A16,16,0,0,0,24,72V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V72A16,16,0,0,0,216,56Zm-64,88H136v16a8,8,0,0,1-16,0V144H104a8,8,0,0,1,0-16h16V112a8,8,0,0,1,16,0v16h16a8,8,0,0,1,0,16Zm8-88H96V48a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8Z"/></svg>
+<div class="svg-text">Injured<br>Reserve</div>
+</a>
+
+
+<!-- ROSTER SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/options?L=%LEAGUEID%&O=07">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M216,160H165.8l-7.09-24H216a8,8,0,0,0,8-8v-4A100,100,0,0,0,122.58,24C68.24,24.77,24,69.61,24,124A100,100,0,0,0,67.62,206.6a8,8,0,0,0,4.52,1.4H120a16,16,0,0,0,15.62-19.47,5.44,5.44,0,0,0-.15-.54l-3.56-12h21.93l10.79,36.53A16.1,16.1,0,0,0,180,224h36a16,16,0,0,0,16-16V176A16,16,0,0,0,216,160ZM84,176a12,12,0,1,1,12-12A12,12,0,0,1,84,176Zm43.16-16L120,136h22l7.09,24ZM216,208H180l-9.46-32H216Z"/></svg>
+<div class="svg-text">League<br>Rosters</div>
+</a>
+
+
+<!-- MESSAGE BOARD SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/mb/board_show.pl?bid=%YEAR%%LEAGUEID%">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M216,40H40A16,16,0,0,0,24,56V184a16,16,0,0,0,16,16h60.43l13.68,23.94a16,16,0,0,0,27.78,0L155.57,200H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40ZM160,144H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Zm0-32H96a8,8,0,0,1,0-16h64a8,8,0,0,1,0,16Z"/></svg>
+<div class="svg-text">Message<br>Board</div>
+</a>
+
+
+<!-- CHAT SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/home/%LEAGUEID%?MODULE=LEAGUE_CHAT" onclick="openChatWindow(this); return false;" target="_blank"> 
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM92,96a12,12,0,1,1-12,12A12,12,0,0,1,92,96Zm82.92,60c-10.29,17.79-27.39,28-46.92,28s-36.63-10.2-46.92-28a8,8,0,1,1,13.84-8c7.47,12.91,19.21,20,33.08,20s25.61-7.1,33.08-20a8,8,0,1,1,13.84,8ZM184,116H152a8,8,0,0,1,0-16h32a8,8,0,0,1,0,16Z"/></svg> 
+<div class="svg-text">Chat<br>Room</div> 
+</a>
+
+
+<!-- GROUPME SVG -->
+<!-- <a class="svg-iconlink" href="https://groupme.com/join_group/94782961/5PyaebDf" onclick="openChatWindow(this); return false;" target="_blank">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24ZM92,96a12,12,0,1,1-12,12A12,12,0,0,1,92,96Zm82.92,60c-10.29,17.79-27.39,28-46.92,28s-36.63-10.2-46.92-28a8,8,0,1,1,13.84-8c7.47,12.91,19.21,20,33.08,20s25.61-7.1,33.08-20a8,8,0,1,1,13.84,8ZM184,116H152a8,8,0,0,1,0-16h32a8,8,0,0,1,0,16Z"/></svg>
+<div class="svg-text">Chat<br>Room</div>
+</a> -->
+
+
+<!-- CALENDAR SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/options?L=%LEAGUEID%&O=123">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,32H184V24a8,8,0,0,0-16,0v8H88V24a8,8,0,0,0-16,0v8H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM84,184a12,12,0,1,1,12-12A12,12,0,0,1,84,184Zm44,0a12,12,0,1,1,12-12A12,12,0,0,1,128,184Zm0-40a12,12,0,1,1,12-12A12,12,0,0,1,128,144Zm44,40a12,12,0,1,1,12-12A12,12,0,0,1,172,184Zm0-40a12,12,0,1,1,12-12A12,12,0,0,1,172,144Zm36-64H48V48H72v8a8,8,0,0,0,16,0V48h80v8a8,8,0,0,0,16,0V48h24Z"/></svg>
+<div class="svg-text">League<br>Calendar</div>
+</a>
+
+
+<!-- VIP CLUB SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/options?L=%LEAGUEID%&O=01">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M216,88H200V72a40,40,0,0,0-40-40H148.82c-11.91-10.2-28-16-44.82-16C68.71,16,40,41.12,40,72V208a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16v-8h16a24,24,0,0,0,24-24V112A24,24,0,0,0,216,88ZM104,184a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0ZM57,64c4.46-18.24,23.85-32,47-32,13.87,0,27.06,5,36.21,13.78A8,8,0,0,0,145.74,48H160a24,24,0,0,1,22.62,16ZM224,176a8,8,0,0,1-8,8H200V104h16a8,8,0,0,1,8,8Z"/></svg>
+<div class="svg-text">Bar<br>Regulars</div>
+</a>
+
+
+<!-- Load popup gallery script -->
+<script src="https://knuckleheadsff.com/js/common/popup-gallery.min.js"></script>
+
+<!-- LEAGUE CHAMPIONS SVG -->
+<a class="svg-iconlink popup-gallery-trigger" href="#" onclick="return false">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M232,64H208V48a8,8,0,0,0-8-8H56a8,8,0,0,0-8,8V64H24A16,16,0,0,0,8,80V96a40,40,0,0,0,40,40h3.65A80.13,80.13,0,0,0,120,191.61V216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V191.58c31.94-3.23,58.44-25.64,68.08-55.58H208a40,40,0,0,0,40-40V80A16,16,0,0,0,232,64ZM48,120A24,24,0,0,1,24,96V80H48v32q0,4,.39,8ZM232,96a24,24,0,0,1-24,24h-.5a81.81,81.81,0,0,0,.5-8.9V80h24Z"/></svg>
+<div class="svg-text">League<br>Champs</div>
+</a>
+
+<!-- Initialize gallery (auto-detects league from body ID) -->
+<script>initPopupGallery();</script>
+
+
+<!-- HISTORY SVG -->
+<a class="svg-iconlink" href="//%HOST%/%YEAR%/options?L=%LEAGUEID%&O=247&SEQNO=6">
+<svg class="svg-icon gp-icon" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,160v48a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V160a16,16,0,0,1,16-16h72V95.19a40,40,0,1,1,16,0V144h72A16,16,0,0,1,224,160Zm-64-40a8,8,0,0,0,8,8h32a8,8,0,0,0,0-16H168A8,8,0,0,0,160,120Z"/></svg>
+<div class="svg-text">Retro<br>Cool</div>
+</a>
+
+
+<!-- RULES SVG -->
+<a class="svg-iconlink" href="https://knuckleheadsff.com/docs/kkl/kkl-bylaws.pdf" target="_blank">
+<svg class="svg-icon gp-crest" width="48" height="48" viewBox="0 0 99 99" role="img" aria-label="KKL crest"><circle cx="49.5" cy="49.5" r="49.5" class="g"/><circle cx="49.5" cy="49.5" r="45" class="a"/><path d="M91.86,46.16c.04.44-.31.81-.75.81h-20.53l1.08-3.79,5.32-18.7c.05-.17-.02-.3-.09-.38-.09-.1-.25-.13-.4-.06l-12.57,5.85c-.19.08-.32.3-.2.49.43.66.73,1.36.86,2.16.22,1.39-.19,2.77-1.12,3.84-1.32,1.49-3.36,2.05-5.27,1.46-2.09-.64-3.64-2.35-4.06-4.5-.57-2.88.98-5.75,3.66-6.91.13-.06.22-.17.26-.27.04-.12.03-.23-.06-.37l-8.16-13.93c-.09-.15-.2-.22-.33-.22s-.24.07-.33.22l-8.16,13.93c-.15.25-.06.52.21.64,2.43,1.07,3.97,3.54,3.75,6.21-.21,2.7-2.21,4.95-4.89,5.37-2.48.39-4.86-1.1-5.55-3.51-.4-1.4-.08-2.84.71-4.04.08-.12.09-.24.05-.37-.03-.09-.11-.16-.25-.23l-12.44-5.78c-.17-.08-.31-.11-.46,0-.1.07-.17.21-.12.4l3.13,11.06,1.46,5.08,1.82,6.35H7.89c-.44,0-.79-.37-.75-.81C8.83,24.25,27.15,7,49.5,7S90.17,24.25,91.86,46.16Z" class="g"/><path d="M19.61,78.49h59.78c.44,0,.67.54.36.85-7.71,7.81-18.42,12.66-30.25,12.66s-22.54-4.85-30.25-12.66C18.94,79.03,19.17,78.49,19.61,78.49Z" class="g"/><path d="M91.99,50.27c-.16,9.35-3.35,17.96-8.62,24.9-.38.5-.97.78-1.6.78H17.23c-.63,0-1.22-.28-1.6-.78-5.27-6.94-8.46-15.55-8.62-24.9-.01-.42.33-.77.75-.77h83.48C91.66,49.5,92,49.85,91.99,50.27Z" class="g"/><path d="M17.19,69.62h.7q.66,0,1-.33t.35-.89v-11.19q0-1.22-1.35-1.22h-.7v-3.86h9.44v3.86h-.23c-.35,0-.62.12-.81.35q-.28.35-.28.87v4.06l5.12-5.61h-1.32v-3.53h8.97v3.86h-1.12q-.69,0-1.04.13-.35.14-.64.47l-4.46,4.78,4.95,7.59q.23.37.61.53.38.16.94.16h.99v3.83h-9.57v-3.83h1.72l-3.1-4.81-2.05,2.21v1.35c0,.35.08.64.25.88q.25.34.77.34h.3v3.86h-9.44V69.62Z" class="a"/><path d="M40.95,69.62h.7q.66,0,1-.33t.35-.89v-11.19q0-1.22-1.35-1.22h-.7v-3.86h9.44v3.86h-.23c-.35,0-.62.12-.81.35-.19.23-.28.52-.28.87v4.06l5.12-5.61h-1.32v-3.53h8.97v3.86h-1.12q-.69,0-1.04.13c-.23.09-.44.25-.64.47l-4.46,4.78,4.95,7.59c.16.24.36.42.61.53.26.11.57.16.94.16h.99v3.83h-9.57v-3.83h1.72l-3.1-4.81-2.05,2.21v1.35c0,.35.08.64.25.88.16.23.42.34.77.34h.3v3.86h-9.44V69.62Z" class="a"/><path d="M64.71,69.65h.7q1.35,0,1.35-1.32v-11.12q0-1.22-1.35-1.22h-.7v-3.86h10.17v3.86h-.7q-1.32,0-1.32,1.22v12.44h2.05q1.35,0,1.35-1.32v-1.41h5.55v6.56h-17.1V69.65Z" class="a"/></svg>
+<div class="svg-text">League<br>Bylaws</div>
+</a>
+
+</div> <!--- Close icon-bar-full --->
+
+</div> <!--- Close bannerlinkicons-full --->
+
+
+<!-------------------------------------->
+<!---------- HEADER SECTION 5 ---------->
+<!-------------------------------------->
+<!-- DEFINE GLOBAL VARIABLES  -->
+<script>
+// DEFINE TO USE "REM" OR "PX" VALUES TO ALL MFL SCRIPT VARIABLES
+var useREM = true; //set to true to use "rem" values instead of "px" values for all MFL Scripts - "rem" values will scale
+// ADD COMMISSIONER ABILITIES LINK TO MENU
+var add_abilities_link = true; // Set to true to add ability setup link to commish menu
+var add_seedings_link = true; // Set to true to add seeding link to replace mfl seedings link
+var SetHPMability = 18; // Set HPM# of commissioner ability script
+var SetHPMseeding = 11; // Set HPM# of playoff seedings script
+
+// MFL MOBILE MENU
+var menuPositionY = '0.313';     // Set distance for menu to be displayed from top of page - set value in "px" or "rem" - var useREM = true; in header required for REM values
+var menuPositionIsLeft = false;  // Set to true to show menu on left side of page; false for right
+var showMenuIcons = true;        // Set to false to remove icons from left side of text on menu list
+
+// MFL MODULE EXPAND AND COLLAPSE
+var MFLEnableMedia = true;
+var MFLRememberModuleStates = true;
+
+// MFL ENHANCED CHAT
+var chatAddonInsertImage = true;
+var chatAddonInsertLink = true;
+var chatAddonCustomEmoji = true;
+var chatHideVideoLink = true;
+var chatBottomUp = true;
+var chatShowLapsedTime = true;
+var chatShowMore = true;
+var chatDefaultDisplayMessages = 8;
+var chatUseFranchiseIcons = false;
+var chatFranchiseIconHeight = 1.25;  // value currently set to a "rem" value - var useREM = true; in header required for REM values , or set to px value
+var chatImageMaxHeight = 3.125;  // value currently set to a "rem" value - var useREM = true; in header required for REM values , or set to px value
+var chatImageMaxWidth = 12.5;  // value currently set to a "rem" value - var useREM = true; in header required for REM values , or set to px value
+
+// ======================= SETTINGS FOR SHOWING PLAYER IMAGES =======================================
+var MFLEnablePlayerImages = true; 	// set to false to remove player images from tables
+var HidePlayerDetails = false;		// set to true to remove players position and team to right of each player image and names
+
+// Optional: add your own selectors to remove player images from players
+window.DO_NOT_PROCESS_IMAGES_EXTRA = [
+  '.addAnElementClass',
+  '#addAnElementID'
+];
+
+// =================== SETTINGS FOR SHOWING NEWS ICONS BY PLAYERS NAMES =============================
+var MFLPopupEnablePlayerNews = true; // set to false to remove player news icons from tables
+
+// Optional: add your own selectors to remove news icons from players
+window.DO_NOT_PROCESS_NEWSICONS_EXTRA = [
+  '.addAnElementClass',
+  '#addAnElementID'
+];
+
+// ==================== SETTINGS FOR SHOWING NEWS ICONS FOR ARTICLES ================================
+var MFLPopupEnableArticle = true;
+
+// Optional: add your own selectors to remove news icons from article links
+window.DO_NOT_PROCESS_ARTICLEICONS_EXTRA = [
+  '.addAnElementClass',
+  '#addAnElementID'
+];
+
+//ENABLE SCORES POPUP
+var MFLScoreDetailsPopup = true;  // Set to true to enable a popup for player scores
+
+//ENABLE FRANCHISE POPUP
+var MFLFranchisePopup = true;    // Set to true to enable a popup for player scores "var MFLScoreDetailsPopup" MUST be set to true in order to use the Franchise Popup
+var includeBiologo    = true;   // Set to true to include team logo in the Bio tab
+var includeBiologoAsset = true;  // Set to true to include team assets in the Bio tab - DO NOT USE IF YOU DONT TRADE DRAFT PICKS OR USE BLIND BIDDING
+
+//SET COMMISH FRANCHISE ID
+var commishTeam = "0001";
+
+// ALL PLAY OR BEST BALL OPTIONS
+var removeSchedule  = false;   // set to true to remove the tab and table content for Schedules - which may not apply to All Play or Best Ball Leagues
+var removeWatchlist = false;   // set to true to remove the tab and table content for Watch List - which may not apply to All Play or Best Ball Leagues
+var removeLineup    = false;   // set to true to remove the tab and table content for Lineup - which may not apply to All Play or Best Ball Leagues
+var hideLinks       = false;   // set to true to remove links for "Propose Trade" , "Trade Bait" and "Transactions"  - which may not apply to All Play or Best Ball Leagues
+
+// DARK SKIN SCORES POPUP CSS - DISREGARD THIS SETTING IF "ENABLE SCORES POPUP" SET TO FALSE
+var detailsOverlay          = "rgba(0,0,0,.5)";            // Set bg color and opacity for overlay background
+var detailsWrapBG           = "var(--site-bg-image,#111)"; // Set color of background for popup box
+var detailsWrapBorder       = "#000";                      // Set color border around the popup box
+var detailsWrapBorWidh      = "0rem";                      // Set width of border around the popup box
+var detailsWrapBoxShdw      = "0 0 1.563rem #000";         // Set popup box shadow
+var detailsWrapPadding      = "0.625rem";                  // Set popup box padding
+var detailsWrapRadius       = "0.188rem";                  // Set border radius for popup box
+
+//ENABLE NOTIFICATION - 7 SETTING OPTIONS
+var MFLPopupEnableAutoNotification = true;
+var MFLPopupEnableTrade = true;
+var MFLPopupEnableTradePoll = true;
+var MFLPopupEnableReminders = false;
+var MFLPopupEnableMessages = false;
+var MFLPopupEnableCommishMessage = false;
+var MFLPopupCommishMessage = "Welcome to Knuckleheads Keeper League. Cannot wait to get the season started.";
+var MFLPlayerPopupIncludeNFLLogo = true;
+
+//ENABLE MENU POPUP SEARCH
+var ShowMFLsearch = true; // Set this to true to have a player button added to menu
+
+// CUSTOM SUBMIT LINEUP VAR
+var lu_includeValidation = true;     // set to false to remove lineup validation
+var hideFantasySharks = false;	    //Set to true to hide links to Fantasy Sharks
+var hideOptionalMsg   = false;       //Set to true to hide optional message input below lineup table
+var hideLineupHint    = false;	    //Set to true to hide the lineup "Hint" message below lineup table
+var lu_useDefaultAsPrimary = false; //Set to true to use the MFL default lineup submission page until owner decides to click to use custom
+var showWeatherPop    = true;	    //Set to false to remove the popup for the weather link
+ 
+// BOX SCORES SETTINGS
+var mflBoxHomePageOnly = true;
+var mflBoxShowNonStarter = true;
+var mflBoxUseIcon = true;    // if true will use mfl icon unless user-defined below has been set
+var mflBoxUseLogo = false;   // if true will use mfl logo unless user-defined below has been set
+var mflBoxUseAbbrev = false; // if true will use mfl abbrev
+var mflBoxHideFantasyMatchups = false;  // Set this to true if you want to hide Fantasy Matchups - note this var or the following var - one must be set to "false" or nothing will appear in the boxscores
+var mflBoxHideNFLMatchups     = false;  // Set this to true if you want to hide NFL Matchups - note this var or the previous var - one must be set to "false" or nothing will appear in the boxscores
+var mflBoxHidePaceScores      = false;  // Set this to true to remove the projected points - pace scores from the fantasy matchups boxscores
+
+// CUSTOM TAB SCRIPT SHOW ALL PAGE
+var load_tabs_versionTwo = true;  // LEAVE THIS SET TO FALSE UNLESS YOU ARE USING OUR CUSTOM TEMPLATE
+var showTabsAllPages = false;     // set to false to only show tabs on homepage
+var changeMainTabName = "Home";   // rename to main tab
+var changeAllTabName = true;      // rename the tab title on mobiles to current tab name
+var MFL_customTabs_FakeTabs = new Array();
+var swipeHPM = false;              // set to true to swipe home page tab content on mobiles
+var swipePosition = "content";    // swipe on tabs or swipe on content - set to "tabs" to swipe on tabs or set on "content" to swipe on content
+
+// HEADER JS FILE OPTIONS
+var load_mobileMenu_script=true;      //Set to true to load https://www.mflscripts.com/mfl-apps/mobileMenu/script.js
+var load_chat_enhanced=true;          //Set to true to load https://www.mflscripts.com/mfl-apps/chat/enhanced.js
+var load_popup=true;                  //Set to true to load https://www.mflscripts.com/mfl-apps/popups/players/script.js
+var load_mini_boxscore=true;          //Set to true to load https://www.mflscripts.com/mfl-apps/scoreboard/mini-boxscore/script.js
+var load_marquee=true;                //Set to true to load https://www.mflscripts.com/mfl-apps/marquee/script.js
+var load_lineups_submit_script=true;  //Set to true to load https://www.mflscripts.com/mfl-apps/lineups/submit/script.js
+var load_tabs_script=true;            //Set to true to load https://www.mflscripts.com/mfl-apps/tabs/script.js
+
+
+// TICKER DISPLAY SETTINGS
+var tickerHomePageOnly      = true;        // SET TO TRUE IF YOU HAVE TICKER AS A HEADER MESSAGE BUT ONLY WANT IT ON HOME PAGE; FALSE FOR ALL PAGES
+var tickerName              = "Headlines";// ENTER TICKER NAME
+var responsiveTicker        = true;         // SET TO TRUE IF YOUR MFL THEME/SKIN IS RESPONSIVE FOR MOBILE SO THAT THE MARQUEE WILL BE ALSO
+var isLeagueIDP             = false;        // SET TO TRUE IF YOU WANT TO INCLUDE IDP OPTIONS; IF FALSE THEN ALL IDP SETTINGS BELOW WILL BE IGNORED
+var tickerSize              = "medium";     // ENTER TICKER SIZE "small" , "medium" or "large" 
+var tickerLastPlayoffWeek   = 17;           // SET TO LAST PLAYOFF WEEK  LEAGUES
+var tickerSpeedDefault      = 2;            // # - SET DEFAULT SCROLL SPEED FROM 0 (slowest) to 6 (fastest)
+var tickerDelay             = 3;            // SECONDS TO DELAY BEFORE SCROLLING 1 (shortest) to 6 (longest)
+
+// CUSTOM MESSAGES 
+var tickerContent = new Array();
+//ADD CUSTOM MESSAGE(S) IN THE FORMAT BELOW
+//tickerContent.push( ({"header":"MESSAGE TITLE" , "message":"MESSAGE CONTENT"}) );
+//tickerContent.push( ({"header":"League Update" , "message":"Welcome to Knuckleheads Keeper League. Email me if you are not planning to return as soon as possible so a new owner search can begin. Thank you!"}) );
+
+//BOTH STANDARD AND LIVE DISPLAY (also includes custom messages above if any)
+var includeFranchiseIcons      = true;   // true or false; when showing players include franchise icon if on a MFL roster REQUIRES cache.js
+var includeLatestArticles      = 5;      // 0=disabled; #=The number of articles to show
+
+//STANDARD DISPLAY SETTINGS (when NFL games have not kicked off in a given week)
+var includeTopPlayerStats      = 5;      // 0=disabled; #=The number of top yardage (Pass/Rush/Rec) to show;
+var includeTopPlayerStatsIDP   = false;  // true or false; only applicable when displaying top players and shows the number of top tackles/sacks for IDP;
+var includeTopPlayerPts        = 5;      // 0=disabled; #=The number of ytd fantasy pts by position offense to show;
+var includePowerRank           = true;  // true or false; show power rank
+var includeAltPowerRank        = false;  // true or false; show alternate power rank
+var includePointScoredTeam     = true;  // true or false; show franchise point scored ranking
+var includeAllplayRecord       = true;   // true or false; show all play ranking
+var includeLastWeekResults     = true;   // true or false; show results for fantasy matchups
+var includeNextWeekMatchups    = true;   // true or false; show next weeks fantasy matchups
+var includeLastWeekNflResults  = true;   // true or false; show results for nfl matchups
+var includeNextWeekNflMatchups = true;   // true or false; show next weeks nfl matchups
+var includeWaiverOrder         = true;   // true or false; current waiver priority
+var includeDraft               = false;   // true or false; used in conjunction with below draft settings
+var draftShowEntire            = false;  // true or false; show entire draft; both picks made and future pending selections
+var draftTopPicksOnly          = 0;      // #=Display the top # of picks in the draft; only applicable if draftShowEntire = false;
+var draftShowPicksMade         = 5;      // #=Display the last # of picks made; only applicable if draftShowEntire = false and draftTopPicksOnly = 0;
+var draftShowPicksPending      = 5;      // #=Display the next # of picks pending; only applicable if draftShowEntire = false and draftTopPicksOnly = 0;
+
+//LIVE DISPLAY SETTINGS (when NFL games have kicked off in a given week)
+var includeLiveLeaders         = 5;      // 0=disabled; #=The number of live leaders (Pass/Rush/Rec), when applicable, to show;
+var includeLiveLeadersIDP      = false;  // true or false; only applicable when displaying live leaders	
+var includeNflMatchups         = true;   // true or false; show live NFL matchups
+var includeNflMatchupLeaders   = true;   // true or false; show live NFL matchup leaders
+var includeFantasyMatchups     = true;   // true or false; show live Fantasy matchups
+
+// TICKER COLORING - DARK SKIN
+// NOTES: tickerWidth - when used inside the container wrap set to "100%" , when used outside the container wrap set to "calc(71.75rem - 0.375rem)"
+var tickerWidth     = "calc(71.75rem - 0.375rem)";     // set max width of ticker - set to 100% if you want it full width
+
+// NOTES: tickerWidth - when used inside the container wrap set to "0 auto 0.625rem auto" , when used outside the container wrap set to "0.625rem auto 0 auto"
+var tickerMargin    = "0.625rem auto 0 auto";          // set ticker margin - currently set for margin top 0.625rem , margin bottom 0 and side to side auto to center   
+var tickerFont      = "Roboto Condensed";              // set font for ticker - default is Roboto Condensed
+var tickerBorder    = "#444";                          // set border color for ticker
+var bigHeadingBG    = "#1c1c1c";                       // set color of background behind text "Headlines" and the border of the ticker
+var tickerTxtShdw   = "transparent";                   // set the color of the drop shadow for "Headlines" text and icons set to "transparent" to remove
+var bigHeadingClr   = "var(--accent, #ff4200)";        // set color of the text for "Headlines"
+var tickerHeadBG    = "#222";                          // set the bg color for the ticker header
+var tickerCogWheel  = "var(--accent, #ff4200)";        // set the color for the ticker cogwheel
+var tickerHeadClr   = "#ccc";                          // set the text color for the ticker header
+var tickerTxtBG     = "#111";                          // set the bg color for the ticker scrolling text
+var tickerTxtClr    = "#eee";                          // set the text color for the ticker scrolling text
+var tickerTxtWgt    = "300";                           // set the text weight for the ticker scrolling text
+var tickerTxtTrans  = "none";                          // set the text-transform for the ticker scrolling text - change to "uppercase" to capitalize
+var tickerLinkClr   = "#eee";                          // set the color for the links in scrolling text
+var tickerLinkHvr   = "#fff";                          // set the color for the links on hover in scrolling text
+var tickerBoxShdw   = "0 0 0.313rem rgba(0,0,0,.5)";   // set box shadow - if you dont want shadow set to "none"
+var controlsGreen   = "green";                          // set color for the controls boxes when positive setting - current color green
+var controlsRed     = "red";                           // set color for the controls boxes when negative setting - current color red
+</script>
+
+
+<!-------------------------------------->
+<!---------- HEADER SECTION 6 ---------->
+<!-------------------------------------->
+
+<!-- TICKER HTML -->
+<div class="ticker-wrapper"></div>
+
+<!-- MINI SCOREBOARD HTML -->
+<div id="MFLBoxWrapper"></div>
+
+<!-- In-Season Mini Scoreboard -->
+<script>
+// Below is an example - start date 1 day prior to preseason game 1 , end date 1 day after Superbowl
+//var setCustomDates = true;
+//var nflStartWk = "09/01/2026";  // define a date 1 day prior to when you want offseason script to start
+//var nflEndWk   = "02/01/2027";  // define a date 1 day after you want offseason scripts to be removed
+
+// Hide these scripts in offseason
+var deactivate_all_offseason = false;     //set to true to deactivate ALL eligible scripts during the offseason
+
+// optional var to hide individual elements during the offseason - example below - remove the double // to activate
+//var hide_extra = ".offseason-hide,#tab7,#tab8,#playoffTable,#tab306,#tab307,#tab301"; // use id(#) or class(.) element name to hide any item during NFL offseason
+</script>
+
+<!-- <script src="https://www.mflscripts.com/mfl-apps/global/header.js?v=1.60"></script> -->
+<script src="https://knuckleheadsff.com/js/common/header.min.js?v=20260920"></script>
+<link rel="stylesheet" type="text/css" href="https://www.mflscripts.com/mfl-apps/global/css/300x50-icons.css">
+
+<!-- WRAP ALL CONTENT -->
+<div id="container-wrap"><!--- ENTER ALL HPMS AFTER THIS AND CLOSE IN FOOTER -->
+
+<!------------------------------------------------------>
+<!------------------ End #1 - Header ------------------->
+<!------------------------------------------------------>
+
+<!-- Marks the leading score in live scoring (weight and arrow, not color alone) -->
+<script src="https://knuckleheadsff.com/js/common/gp-scores.js?v=20261226" defer></script>

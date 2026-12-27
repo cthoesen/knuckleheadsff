@@ -1,0 +1,13 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "font awesome 6 pro",
+        "createdAt": "2026-12-27T00:00:31.852Z"
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+import {createRequire} from 'module';import fs from 'fs';
+const r=createRequire('/Users/coreythoesen/.claude/plugins/cache/demolab/demolab/1.2.0/skills/nano-banana-parallax/scripts/');const {chromium}=r('playwright');
+const PG=eval('({'+fs.readFileSync('cap.mjs','utf8').match(/PG=\{(.*?)\};/)[1]+'})');const H='https://www47.myfantasyleague.com/2026/';fs.mkdirSync('snap',{recursive:true});
+const b=await chromium.launch();const q=(process.argv[2]?.split(',')||Object.keys(PG)).flatMap(n=>[1280,390].map(w=>[n,w]));
+const one=async(n,w)=>{const c=await b.newContext({viewport:{width:w,height:900},isMobile:w<500,hasTouch:w<500,serviceWorkers:'block'});if(!['live','home'].includes(n))await c.routeFromHAR(`har/${n}-${w}.zip`,{notFound:'abort'});
+const p=await c.newPage();await p.goto(H+PG[n],{waitUntil:'load',timeout:45000});await p.waitForTimeout(['live','home'].includes(n)?9000:4000);
+const h=await p.evaluate(()=>{document.querySelectorAll('script,noscript,iframe').forEach(e=>e.remove());document.querySelectorAll('img').forEach(i=>{i.src=i.currentSrc||i.src;i.removeAttribute('loading')});document.querySelectorAll('input').forEach(i=>i.checked?i.setAttribute('checked',''):0);
+ for(const s of document.querySelectorAll('style'))if(s.sheet&&!s.textContent.trim())s.textContent=[...s.sheet.cssRules].map(r=>r.cssText).join('\n');
+ const b=document.createElement('base');b.href=location.href;document.head.prepend(b);return '<!doctype html>'+document.documentElement.outerHTML});
+fs.writeFileSync(`snap/${n}-${w}.html`,h);console.log(n,w,h.length);await c.close()};
+await Promise.all([0,1,2,3].map(async()=>{while(q.length)await one(...q.shift()).catch(e=>console.log('ERR',e.message.split('\n')[0]))}));await b.close();

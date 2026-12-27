@@ -1,0 +1,13 @@
+import {createRequire} from 'module';import fs from 'fs';const r=createRequire('/Users/coreythoesen/.claude/plugins/cache/demolab/demolab/1.2.0/skills/nano-banana-parallax/scripts/');const {chromium}=r('playwright');
+const css='/Users/coreythoesen/Documents/GitHub/knuckleheadsff/public/css/gp-kkl.css';const skins=['',...new Set(fs.readFileSync(css,'utf8').match(/^html\.theme-[\w-]+/gm).map(x=>x.slice(5)))];
+const pages=process.argv[2].split(',');const b=await chromium.launch();
+await Promise.all(pages.map(async n=>{const c=await b.newContext({viewport:{width:1280,height:900}});const p=await c.newPage();
+await p.route(/myfantasyleague\.com\/snap$/,x=>x.fulfill({path:`snap/${n}-1280.html`,contentType:'text/html'}));await p.route(/dark-kkl\.min\.css/,x=>x.fulfill({path:css,contentType:'text/css'}));await p.route(/\.(png|jpe?g|webp|gif)/,x=>x.abort());
+await p.goto('https://www47.myfantasyleague.com/snap',{waitUntil:'domcontentloaded',timeout:30000}).catch(()=>{});await p.waitForTimeout(1500);
+await p.addStyleTag({content:'*,*::before,*::after{transition:none!important;animation:none!important}'});const all={};for(const k of (n=='home'||n=='standings'||n=='live')?skins:['']){const res=await p.evaluate(k=>{document.documentElement.className=k;
+const P=s=>{const m=s.match(/[\d.]+/g).map(Number);return [m[0],m[1],m[2],m[3]??1]},L=c=>{const f=c.slice(0,3).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*f[0]+.7152*f[1]+.0722*f[2]},over=(a,b)=>[0,1,2].map(i=>a[i]*a[3]+b[i]*(1-a[3])).concat(1);
+const out={};for(const e of document.querySelectorAll('body *')){const own=[...e.childNodes].some(t=>t.nodeType==3&&t.textContent.trim())||(e.tagName=='INPUT'&&/submit|button/.test(e.type));if(!own)continue;const cs=getComputedStyle(e),q=e.getBoundingClientRect();if(q.width<4||q.height<4||cs.visibility=='hidden'||cs.fontSize=='0px')continue;
+const st=[];for(let x=e;x;x=x.parentElement)st.push(P(getComputedStyle(x).backgroundColor));let bg=[30,23,19,1];for(const s of st.reverse())if(s[3])bg=over(s,bg);const fg=over(P(cs.color),bg);const a=L(fg),d=L(bg),R=(Math.max(a,d)+.05)/(Math.min(a,d)+.05);
+const big=parseFloat(cs.fontSize)>=24||(parseFloat(cs.fontSize)>=18.6&&+cs.fontWeight>=700);if(R<(big?3:4.5)){const key=(e.parentElement.className||e.parentElement.id||e.parentElement.tagName)+' > '+e.tagName+'.'+e.className+' '+cs.color+' on '+bg.slice(0,3).map(Math.round);out[key]??=R.toFixed(1)+' "'+(e.textContent||e.value).trim().slice(0,20)+'"'}}return out},k);
+for(const [a,v] of Object.entries(res)){const g=a.split(' rgb')[0];(all[g]??=[]).push((k||'green')+' '+v+a.slice(g.length))}}
+console.log('==',n);for(const [g,v] of Object.entries(all))console.log(g,'|',v.length,'|',v[0]);await c.close()}));await b.close();

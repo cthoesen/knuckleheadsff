@@ -1,0 +1,17 @@
+/* ===== SHARED BY KKL, KDL, MMH AND BSB ===== */
+:root {
+  --page: #1e1713; --card: #2a211b; --raised: #372b23; --rule: #4b3d33; --control: #94806d;
+  --text: #f1e7d0; --text-2: #cfc1aa; --text-3: #b3a48f; --ink: #1e1713;
+  --wheat: #ddb468;              /* small highlight and keyboard focus ring; NFL skins never change it */
+  --positive: #b7c784; --negative: #ff9cc0; --caution: #f2a65a; --info: #9cc3d9;
+  --pos-qb: #e8857a; --pos-rb: #7cc98d; --pos-wr: #6fb7e3; --pos-te: #ecca5e; --pos-k: #bfa9ea;
+  --pos-def: #c3cad2; --pos-dl: #ee96c0; --pos-lb: #e0934f; --pos-db: #5cc4b8;
+  --font-heading: "Pridi", Rockwell, serif;
+  --font-sans: "Public Sans", "Helvetica Neue", Arial, sans-serif;
+
+  /* Old names. MFL scripts add their own styles with these, so they keep their old jobs. */
+  --neutral: #2a211b; --neutral-dark: #1e1713; --neutral-light: #f1e7d0; --neutral-blur: transparent;
+  --glass-bg: #2a211b; --glass-border: #4b3d33; --glass-blur: none;
+  --bg-opacity: #2a211b; --bg-opacity-bright: #372b23;
+  --accent: #ddb468; --warning: #ff9cc0;
+}

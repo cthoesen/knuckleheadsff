@@ -1,0 +1,10 @@
+/* ===== KKL ONLY ===== links, titles and edges are Crown Silver so nothing green looks like winning */
+:root {
+  --primary: #256e4a; --fa-main-color: #256e4a; --primary-light: #7dc49c; --primary-dark: #164a31; --hover: #7dc49c;
+  --on-primary: #f1e7d0; --secondary: #c3c6c4; --link: #c3c6c4; --title: #c3c6c4; --edge: #c3c6c4;
+}
+/* Division names in type instead of the old neon pictures */
+img.standingslogo[alt] { display: none !important; }
+td:has(> img.standingslogo[alt="Bourbon"])::before { content: "Bourbon"; }
+td:has(> img.standingslogo[alt="Scotch"])::before { content: "Scotch"; }
+td:has(> img.standingslogo[alt="Beer"])::before { content: "Beer"; }
