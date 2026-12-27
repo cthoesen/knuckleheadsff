@@ -229,3 +229,7 @@ body #roster_column_left td.no_icons a { border-radius: 0; }
 body .flex-control-paging li a { box-sizing: border-box; background: var(--page); border: 2px solid var(--text-3); }
 body .flex-control-paging li a:hover { background: var(--text-3); }
 body .flex-control-paging li a.flex-active { background: var(--wheat); border-color: var(--wheat); }
+/* Phones: two-digit player scores fit their column in live scoring */
+@media (max-width: 600px) {
+  body #LSscoringBox .player-score-box .player-live-score, body #LSscoringBox .player-score-box .player-live-score a, body #LSscoringBox .lsTotals .lsTotalsDivPts { font-size: 0.8125rem; letter-spacing: -0.02em; }
+}

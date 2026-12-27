@@ -76,14 +76,19 @@ function getStoredTheme(year, league_id, defaultTheme) {
 <!---------- HEADER SECTION 2 ---------->
 <!-------------------------------------->
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="shortcut icon" href="https://www.mflscripts.com/ImageDirectory/script-images/favicon.ico" type="image/x-icon" />
 <script>
 document.title = 'Knuckleheads Keeper League (KKL)';
-const linkRelIco = document.createElement('link');
-linkRelIco.setAttribute('href', 'https://www.mflscripts.com/ImageDirectory/script-images/favicon.ico');
-linkRelIco.setAttribute('rel', 'shortcut icon');
-linkRelIco.setAttribute('type', 'image/x-icon');
-document.head.appendChild(linkRelIco);
+(function () {
+  var ICON  = 'https://knuckleheadsff.com/images/league/kkl/favicon.ico?v=1';
+  var TOUCH = 'https://knuckleheadsff.com/images/league/kkl/apple-touch-icon.png?v=1';
+  document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]').forEach(function (l) { l.remove(); });
+  [['icon', ICON], ['apple-touch-icon', TOUCH]].forEach(function (pair) {
+    var link = document.createElement('link');
+    link.rel = pair[0];
+    link.href = pair[1];
+    document.head.appendChild(link);
+  });
+})();
 </script>
 
 <!-------------------------------------->
