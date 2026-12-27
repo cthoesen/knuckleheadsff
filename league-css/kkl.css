@@ -8,3 +8,15 @@ img.standingslogo[alt] { display: none !important; }
 td:has(> img.standingslogo[alt="Bourbon"])::before { content: "Bourbon"; }
 td:has(> img.standingslogo[alt="Scotch"])::before { content: "Scotch"; }
 td:has(> img.standingslogo[alt="Beer"])::before { content: "Beer"; }
+/* Division bars: live lettering on the skin color, artwork at the right end */
+html body td:has(> img.standingslogo) { height: 80px; box-sizing: border-box; padding: 0 1.25rem; vertical-align: middle; font-size: 1.625rem; line-height: 1; background: var(--primary) right bottom / auto 100% no-repeat; }
+html body td:has(> img.standingslogo[alt="Bourbon"]) { background-image: url("/images/league/kkl/division-bourbon-bar.webp"); }
+html body td:has(> img.standingslogo[alt="Scotch"]) { background-image: url("/images/league/kkl/division-scotch-bar.webp"); }
+html body td:has(> img.standingslogo[alt="Beer"]) { background-image: url("/images/league/kkl/division-beer-bar.webp"); }
+/* Phones and small tablets: the table scrolls sideways, so the art stops at the edge of the screen, not the edge of the table */
+@media (max-width: 767px) {
+  html body td:has(> img.standingslogo) { height: 60px; padding: 0 0.75rem; font-size: 1.25rem; background-position: min(100%, max(104px, calc(100vw - 256px))) bottom; }
+  html body td:has(> img.standingslogo[alt="Bourbon"]) { background-image: url("/images/league/kkl/division-bourbon-bar-phone.webp"); }
+  html body td:has(> img.standingslogo[alt="Scotch"]) { background-image: url("/images/league/kkl/division-scotch-bar-phone.webp"); }
+  html body td:has(> img.standingslogo[alt="Beer"]) { background-image: url("/images/league/kkl/division-beer-bar-phone.webp"); }
+}

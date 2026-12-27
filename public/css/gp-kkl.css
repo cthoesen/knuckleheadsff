@@ -30,6 +30,18 @@ img.standingslogo[alt] { display: none !important; }
 td:has(> img.standingslogo[alt="Bourbon"])::before { content: "Bourbon"; }
 td:has(> img.standingslogo[alt="Scotch"])::before { content: "Scotch"; }
 td:has(> img.standingslogo[alt="Beer"])::before { content: "Beer"; }
+/* Division bars: live lettering on the skin color, artwork at the right end */
+html body td:has(> img.standingslogo) { height: 80px; box-sizing: border-box; padding: 0 1.25rem; vertical-align: middle; font-size: 1.625rem; line-height: 1; background: var(--primary) right bottom / auto 100% no-repeat; }
+html body td:has(> img.standingslogo[alt="Bourbon"]) { background-image: url("/images/league/kkl/division-bourbon-bar.webp"); }
+html body td:has(> img.standingslogo[alt="Scotch"]) { background-image: url("/images/league/kkl/division-scotch-bar.webp"); }
+html body td:has(> img.standingslogo[alt="Beer"]) { background-image: url("/images/league/kkl/division-beer-bar.webp"); }
+/* Phones and small tablets: the table scrolls sideways, so the art stops at the edge of the screen, not the edge of the table */
+@media (max-width: 767px) {
+  html body td:has(> img.standingslogo) { height: 60px; padding: 0 0.75rem; font-size: 1.25rem; background-position: min(100%, max(104px, calc(100vw - 256px))) bottom; }
+  html body td:has(> img.standingslogo[alt="Bourbon"]) { background-image: url("/images/league/kkl/division-bourbon-bar-phone.webp"); }
+  html body td:has(> img.standingslogo[alt="Scotch"]) { background-image: url("/images/league/kkl/division-scotch-bar-phone.webp"); }
+  html body td:has(> img.standingslogo[alt="Beer"]) { background-image: url("/images/league/kkl/division-beer-bar-phone.webp"); }
+}
 /* ===== NFL TEAM SKINS (generated) ===== */
 html.theme-niners{--primary:#a60404;--fa-main-color:#a60404;--primary-light:#d69586;--primary-dark:#740303;--hover:#d69586;--on-primary:#f1e7d0}
 html.theme-bears{--primary:#ba3605;--fa-main-color:#ba3605;--primary-light:#d89572;--primary-dark:#822603;--hover:#d89572;--on-primary:#f1e7d0}
@@ -14701,3 +14713,15 @@ body .full_height_banner img.desktop-only { margin-bottom: -0.35%; }
 body .full_height_banner img.mobile-only { margin-bottom: -1%; }
 body .banner-container-full { border-bottom: 3px solid var(--primary); }
 body .myfantasyleague_menu ul li ul li .mm_sizing_head a, body .myfantasyleague_menu .mm_sizing_head a, body .mm_sizing_head > a { color: var(--ink) !important; }
+/* ===== pass 5: test league fixes ===== */
+/* Roster totals are not a "winning" green */
+body #MFLroster tr.total_salary_row th { background: var(--raised); color: var(--text); border-top: 2px solid var(--rule); }
+/* MFL fades the unselected roster tab to half strength; show it as an outlined button instead */
+body #MFLroster #rosterTradeLinkDIV input { font-family: var(--font-sans); }
+body #MFLroster #rosterTradeLinkDIV input.inactivetab { opacity: 1; background: var(--card); color: var(--text); border-color: var(--text-3); }
+body #MFLroster #rosterTradeLinkDIV input.inactivetab:hover { background: var(--raised); }
+body #roster_column_left td.no_icons a { border-radius: 0; }
+/* Slider dots: outlined, filled when current */
+body .flex-control-paging li a { box-sizing: border-box; background: var(--page); border: 2px solid var(--text-3); }
+body .flex-control-paging li a:hover { background: var(--text-3); }
+body .flex-control-paging li a.flex-active { background: var(--wheat); border-color: var(--wheat); }

@@ -217,3 +217,15 @@ body .full_height_banner img.desktop-only { margin-bottom: -0.35%; }
 body .full_height_banner img.mobile-only { margin-bottom: -1%; }
 body .banner-container-full { border-bottom: 3px solid var(--primary); }
 body .myfantasyleague_menu ul li ul li .mm_sizing_head a, body .myfantasyleague_menu .mm_sizing_head a, body .mm_sizing_head > a { color: var(--ink) !important; }
+/* ===== pass 5: test league fixes ===== */
+/* Roster totals are not a "winning" green */
+body #MFLroster tr.total_salary_row th { background: var(--raised); color: var(--text); border-top: 2px solid var(--rule); }
+/* MFL fades the unselected roster tab to half strength; show it as an outlined button instead */
+body #MFLroster #rosterTradeLinkDIV input { font-family: var(--font-sans); }
+body #MFLroster #rosterTradeLinkDIV input.inactivetab { opacity: 1; background: var(--card); color: var(--text); border-color: var(--text-3); }
+body #MFLroster #rosterTradeLinkDIV input.inactivetab:hover { background: var(--raised); }
+body #roster_column_left td.no_icons a { border-radius: 0; }
+/* Slider dots: outlined, filled when current */
+body .flex-control-paging li a { box-sizing: border-box; background: var(--page); border: 2px solid var(--text-3); }
+body .flex-control-paging li a:hover { background: var(--text-3); }
+body .flex-control-paging li a.flex-active { background: var(--wheat); border-color: var(--wheat); }
