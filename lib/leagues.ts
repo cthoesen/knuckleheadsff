@@ -68,6 +68,7 @@ export const LEAGUES: League[] = [
       { name: 'Dead Money Tracker', desc: `Track dead money penalties for the ${Number(SEASON) + 1} season from mid-season cuts`, href: '/kdl-dead-money' },
       { name: 'Trade Analyzer', desc: 'Evaluate trades with contract and cap implications', href: '/kdl-trade' },
       ...shared('kdl', 'rookie draft order'),
+      { name: 'Payouts', desc: 'The prize pool, how it splits, and who is in line for it', href: '/payouts/kdl' },
       bylaws('kdl', 'Official rules, contract structure, and tag policies'),
     ],
     mflLinks: [
@@ -85,6 +86,7 @@ export const LEAGUES: League[] = [
       { name: 'Salary Cap Manager', desc: `Track salaries, cap space, and ${NEXT_SEASON} keeper costs`, href: '/mmh-keeper' },
       { name: 'Trade Analyzer', desc: 'Evaluate trades with salary cap implications', href: '/mmh-trade' },
       ...shared('mmh', 'rookie draft order'),
+      { name: 'Payouts', desc: 'The prize pool, how it splits, and who is in line for it', href: '/payouts/mmh' },
       bylaws('mmh', 'Official rules, salary structure, and roster limits'),
       { name: 'Contract Optimizer', desc: 'Maximize keeper value while staying under the cap' },
       { name: 'Auction Draft Tool', desc: 'Live auction helper with budget tracking' },
@@ -105,6 +107,7 @@ export const LEAGUES: League[] = [
       { name: 'Trade Analyzer', desc: 'Evaluate trades with keeper pick implications', href: '/bsb-trade' },
       { name: 'Draft Order Playoffs', desc: 'Live standings for the 8 non-playoff teams racing for next year’s first pick', href: '/bsb-draft-order' },
       ...shared('bsb', 'full first round'),
+      { name: 'Payouts', desc: 'The prize pool, how it splits, and who is in line for it', href: '/payouts/bsb' },
       bylaws('bsb', 'Official rules, keeper penalties, and roster structure'),
       { name: 'Draft Strategy Tool', desc: 'Plan keeper decisions and draft pick allocations' },
       { name: 'Matchup Analyzer', desc: 'Weekly head-to-head matchup predictions' },
