@@ -46,6 +46,7 @@ export const LEAGUES: League[] = [
       { name: 'Keeper Board', desc: 'Every team’s declared keepers and the picks they consume', href: '/kkl-keepers' },
       { name: 'Trade Analyzer', desc: 'Evaluate trade proposals with keeper implications', href: '/kkl-trade' },
       ...shared('kkl', 'free agent draft order'),
+      { name: 'Payouts', desc: 'The prize pool, how it splits, and who is in line for it', href: '/payouts/kkl' },
       bylaws('kkl', 'Official rules, scoring, and keeper regulations'),
       { name: 'Draft Assistant', desc: 'Live draft helper with player rankings and ADP tracking' },
     ],
