@@ -36,23 +36,21 @@ if (FantasyTickerElement)
             (s.style.left = "0.125rem"),
             document.body.appendChild(s);
         const n = document.querySelector(".fantasy_ticker_wrapper");
-        function getHabScoreClock(e, a, r) {
-            var t = 3600 * leagueAttributes.MaxStarters;
-            if (0 === e && 0 === a) var i = 3600;
-            else i = 3600 * parseInt(r / t, 10);
-            return 3600 === i
-                ? "1st - 15:00"
-                : 0 === i
-                  ? "Final"
-                  : i > 2700
-                    ? "1st - " + formatHabDate(new Date(1e3 * (i - 2700)), "mm:ss")
-                    : i > 1800
-                      ? "2nd - " + formatHabDate(new Date(1e3 * (i - 1800)), "mm:ss")
-                      : 2700 === i
-                        ? "Halftime"
-                        : i > 900
-                          ? "3rd - " + formatHabDate(new Date(1e3 * (i - 900)), "mm:ss")
-                          : "4th - " + formatHabDate(new Date(1e3 * i), "mm:ss");
+        // KFF fix: the MFL Scripts original rounded the time left to a whole number, so it only ever showed
+        // "1st - 15:00" or "Final". This gives the same clock as the box scores at the top of the page (mflBoxGameClock).
+        // away, home: scores. left: seconds both teams' starters have left. starters: how many starters that is.
+        function getHabScoreClock(away, home, left, starters) {
+            const full = 3600 * (starters || 2 * leagueAttributes.MaxStarters);
+            if (!(left > 0)) return 0 === away && 0 === home ? "1st - 15:00" : "Final";
+            const clock = Math.min(3600, Math.floor((3600 * left) / full)); // on a 60-minute game
+            if (1800 === clock) return "Halftime";
+            const quarter = clock > 2700 ? 0 : clock > 1800 ? 1 : clock > 900 ? 2 : 3;
+            const seconds = clock - (2700 - 900 * quarter);
+            return ["1st", "2nd", "3rd", "4th"][quarter] + " - " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+        }
+        // Starters actually in the lineup, so an empty spot doesn't count as time played.
+        function getHabStarterCount(franchises) {
+            return franchises.reduce((sum, f) => sum + [].concat((f.players && f.players.player) || []).filter((p) => "starter" === p.status).length, 0);
         }
         function getTickerAbbrev(e) {
             var a = franchiseDatabase["fid_" + e].name,
@@ -358,7 +356,8 @@ if (FantasyTickerElement)
                             var m = getHabScoreClock(
                                     parseInt(e[i].road[1], 10),
                                     parseInt(e[i].home[1], 10),
-                                    e[i].gameSecondsRemaining
+                                    e[i].gameSecondsRemaining,
+                                    e[i].starterCount
                                 ),
                                 g =
                                     '<a href="' +
@@ -554,7 +553,8 @@ if (FantasyTickerElement)
                         (e[a] = []),
                         (e[a].road = c),
                         (e[a].home = s),
-                        (e[a].gameSecondsRemaining = parseInt(c[2], 10) + parseInt(s[2], 10));
+                        (e[a].gameSecondsRemaining = parseInt(c[2], 10) + parseInt(s[2], 10)),
+                        (e[a].starterCount = getHabStarterCount(t));
                 }
                 0 === e.length ? doTickerTables(e, r, 6) : doTickerTables(e, r, 1);
             }
